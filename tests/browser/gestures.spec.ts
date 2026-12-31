@@ -1,11 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { allowTimeTravel, button, collectErrors, skip, tap } from './helpers'
 
-test('Przesunięcie, szczypnięcie i dotyk panelu nie wywołują ruchu psa', async ({
+test('Przesuwanie i zoom kamery, dotyk panelu oraz przeciąganie zdolności', async ({
   page,
   browserName,
 }) => {
-  test.skip(browserName !== 'chromium', 'Wielopunktowe gesty urządzenia wstrzykuje CDP Chromium.')
   const errors = collectErrors(page)
   await allowTimeTravel(page)
   await page.goto('/')
@@ -16,8 +15,16 @@ test('Przesunięcie, szczypnięcie i dotyk panelu nie wywołują ruchu psa', asy
   await skip(page, 3)
   await tap(page, 'Do budy')
   await expect(page.getByText('Wracam…')).toBeVisible()
-  const cdp = await page.context().newCDPSession(page)
+  // Playwright exposes multi-touch through CDP. WebKit also supports a real
+  // pointer drag and wheel, so cover these paths there without faking touches.
+  const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null
   const dispatch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', points: number[][]) => {
+    if (!cdp) {
+      if (type === 'touchEnd') return page.mouse.up()
+      await page.mouse.move(points[0][0], points[0][1])
+      if (type === 'touchStart') await page.mouse.down()
+      return
+    }
     await cdp.send('Input.dispatchTouchEvent', {
       type,
       touchPoints: points.map(([x, y], id) => ({ x, y, id })),
@@ -26,15 +33,20 @@ test('Przesunięcie, szczypnięcie i dotyk panelu nie wywołują ruchu psa', asy
   await dispatch('touchStart', [[230, 410]])
   await dispatch('touchMove', [[174, 365]])
   await dispatch('touchEnd', [])
-  await dispatch('touchStart', [
-    [113, 315],
-    [213, 333],
-  ])
-  await dispatch('touchMove', [
-    [88, 294],
-    [271, 378],
-  ])
-  await dispatch('touchEnd', [])
+  if (cdp) {
+    await dispatch('touchStart', [
+      [113, 315],
+      [213, 333],
+    ])
+    await dispatch('touchMove', [
+      [88, 294],
+      [271, 378],
+    ])
+    await dispatch('touchEnd', [])
+  } else {
+    await page.mouse.move(163, 324)
+    await page.mouse.wheel(0, -554)
+  }
   await tap(page, 'Atak')
   await page.locator('.recruits .item').first().tap()
   await tap(page, 'Zamknij panel')

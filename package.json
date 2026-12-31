@@ -19,6 +19,8 @@
     "test:balance": "tsx scripts/balance.ts",
     "test:perf": "tsx scripts/performance.ts",
     "test:duel": "tsx scripts/duel.ts",
+    "test:crowd": "tsx scripts/crowd.ts",
+    "test:contrast": "tsx scripts/contrast.ts",
     "test:site": "tsx scripts/verify-site.ts",
     "format": "prettier --write 'apps/*/src/**/*.{ts,tsx,css}' 'packages/*/src/**/*.ts' 'tests/**/*.ts' 'scripts/*.ts'"
   },

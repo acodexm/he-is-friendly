@@ -64,9 +64,8 @@ export async function sprinkler(page: Page) {
 }
 export async function ensureLayout(page: Page) {
   const problems = await page.evaluate(() => {
-    const visible = (e: Element) => e.getClientRects().length > 0
     const buttons = Array.from(document.querySelectorAll('button:not(:disabled), select')).filter(
-      visible,
+      (e) => e.getClientRects().length > 0,
     )
     const issues: string[] = []
     if (

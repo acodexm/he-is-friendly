@@ -28,7 +28,7 @@ const tick = async (p: Page) =>
     .split(':')
     .map(Number)
     .reduce((a, b) => a * 60 + b)
-const coins = async (p: Page) => Number(await p.getByTestId('coins').innerText())
+const coins = async (p: Page) => Number(await p.getByTestId('coins').innerText({ timeout: 1800 }))
 try {
   const invite = await startPublic(first, 2, 'Pestka')
   await join(second, invite, 'Bąbel')
@@ -67,30 +67,43 @@ try {
     bonus = false
   const stop = Date.now() + 13 * 60000
   while (!(await first.locator('.results').isVisible()) && Date.now() < stop) {
-    if (await first.locator('.recruits').isVisible()) {
-      const puppy = first.locator('.recruits .item').first()
-      const count = Math.floor((await coins(first)) / 20)
-      for (let i = 0; i < Math.min(10, count); i++) {
-        if (await puppy.isEnabled().catch(() => false)) {
-          await puppy.tap({ timeout: 1700 }).catch(() => {})
-          sent++
+    try {
+      if (await first.locator('.recruits').isVisible()) {
+        const puppy = first.locator('.recruits .item').first()
+        const count = Math.floor((await coins(first)) / 20)
+        for (let i = 0; i < Math.min(10, count); i++) {
+          if (await puppy.isEnabled().catch(() => false)) {
+            if (
+              await puppy.tap({ timeout: 1700 }).then(
+                () => true,
+                () => false,
+              )
+            )
+              sent++
+          }
         }
+        await tap(first, 'Zamknij panel').catch(() => {})
       }
-      await tap(first, 'Zamknij panel').catch(() => {})
+      if (await second.locator('.results').isVisible()) break
+      if (await first.locator('.bonus-note').isVisible()) {
+        await first.locator('.bonus-note').tap()
+        await first.locator('.bonus-grid button').first().tap()
+        bonus = true
+      }
+      if (!highlight && (await tick(first)) >= 36) {
+        await screenshot(first, 'park')
+        await screenshot(second, 'najazd')
+        highlight = true
+      }
+      if ((await coins(first)) >= 20 && (await button(first, 'Atak').isVisible()))
+        await tap(first, 'Atak')
+      await delay(1150)
+    } catch (e) {
+      // The result screen can replace the HUD between checking the clock
+      // and reading the balance. Only a confirmed result ends the loop here.
+      if (await first.locator('.results').isVisible()) break
+      throw e
     }
-    if (await second.locator('.results').isVisible()) break
-    if (await first.locator('.bonus-note').isVisible()) {
-      await first.locator('.bonus-note').tap()
-      await first.locator('.bonus-grid button').first().tap()
-      bonus = true
-    }
-    if (!highlight && (await tick(first)) >= 36) {
-      await screenshot(first, 'park')
-      await screenshot(second, 'najazd')
-      highlight = true
-    }
-    if ((await coins(first)) >= 20 && (await button(first, 'Atak').isVisible())) await tap(first, 'Atak')
-    await delay(1150)
   }
   for (const p of both) await expect(p.locator('.results')).toBeVisible({ timeout: 16000 })
   const result = await first.locator('.result-table').innerText(),

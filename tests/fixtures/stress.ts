@@ -48,7 +48,7 @@ function fixture() {
   }
   return { frame, update }
 }
-async function measure(seconds: number) {
+export async function measure(seconds: number) {
   const { frame, update } = fixture()
   const canvas = document.querySelector<HTMLCanvasElement>('#world')!
   const view = new View(canvas, document.querySelector<HTMLCanvasElement>('#overlay')!)

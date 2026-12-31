@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Próba wydajności · On nic nie zrobi!</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #9dd95f;
+        color: #122f49;
+        font:
+          600 17px/1.45 system-ui,
+          sans-serif;
+      }
+      canvas {
+        display: block;
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      main {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        background: #fffae8;
+        width: min(440px, 93%);
+        padding: 22px;
+        max-height: 89dvh;
+        overflow: auto;
+        border: 3px solid;
+        border-radius: 24px;
+        box-shadow: 0 6px 0 #122f49;
+      }
+      h1 {
+        font-size: 1.4rem;
+        margin: 0;
+      }
+      p {
+        font-size: 16px;
+      }
+      button {
+        font: inherit;
+        border: 2px solid;
+        color: inherit;
+        border-radius: 16px;
+        padding: 14px;
+        cursor: pointer;
+        display: block;
+        min-height: 50px;
+        width: 100%;
+        background: #ffce3c;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font: 14px/1.4 monospace;
+      }
+      output {
+        position: fixed;
+        top: max(1rem, env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        white-space: nowrap;
+        padding: 6px 12px;
+        background: #122f49;
+        color: white;
+        border-radius: 25px;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="world"></canvas><canvas id="overlay"></canvas>
+    <output hidden></output>
+    <main>
+      <h1>Osiedle pod obciążeniem</h1>
+      <p>
+        Przez minutę na planszy będzie co najmniej 60 rekrutów, 12 psów neutralnych i 24 budowle. Ustaw
+        telefon pionowo i zostaw kartę na ekranie.
+      </p>
+      <pre hidden></pre>
+      <button disabled>Sprawdzam scenę…</button>
+    </main>
+    <script type="module">
+      import { measure } from '../../tests/fixtures/stress.ts'
+      const button = document.querySelector('button')
+      const screen = document.querySelector('main')
+      const progress = document.querySelector('output')
+      const status = document.querySelector('p')
+      const report = document.querySelector('pre')
+      button.textContent = 'Zacznij pomiar'
+      button.disabled = false
+      button.onclick = async () => {
+        let hidden = false,
+          rotated = false
+        const check = () => {
+          if (document.hidden) hidden = true
+        }
+        const portrait = matchMedia('(orientation:portrait)')
+        const rotate = () => {
+          rotated = true
+        }
+        document.addEventListener('visibilitychange', check)
+        portrait.addEventListener('change', rotate)
+        screen.hidden = true
+        progress.hidden = false
+        progress.textContent = 'Rozgrzewka…'
+        const start = performance.now()
+        const timer = setInterval(() => {
+          const sec = Math.floor((performance.now() - start - 2400) / 1000)
+          if (sec >= 0) progress.textContent = 'Pomiar · ' + Math.min(60, sec) + ' / 60 s'
+        }, 1000)
+        let lock
+        try {
+          lock = await navigator.wakeLock?.request('screen').catch(() => undefined)
+          const data = await measure(60)
+          const valid =
+            !hidden && !rotated && data.minActive >= 60 && data.minNeutral >= 12 && data.minTowers >= 24
+          status.textContent = valid
+            ? 'Średnio ' +
+              data.meanFps.toLocaleString('pl') +
+              ' kl./s. 95% odstępów między klatkami mieści się w ' +
+              data.p95Ms.toLocaleString('pl') +
+              ' ms.'
+            : 'Powtórz próbę bez obracania telefonu ani ukrywania karty.'
+          report.hidden = false
+          report.textContent = JSON.stringify({ ...data, hidden, rotated, valid }, null, 2)
+        } catch (e) {
+          status.textContent = 'Nie udało się zmierzyć płynności. ' + e.message
+        } finally {
+          clearInterval(timer)
+          await lock?.release().catch(() => {})
+          portrait.removeEventListener('change', rotate)
+          document.removeEventListener('visibilitychange', check)
+          progress.hidden = true
+          screen.hidden = false
+          button.textContent = 'Powtórz próbę'
+          button.onclick = () => location.reload()
+        }
+      }
+    </script>
+  </body>
+</html>
