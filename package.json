@@ -1,0 +1,34 @@
+{
+  "name": "he-is-friendly",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.11.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter './apps/*' dev",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "build": "pnpm -r --if-present run build",
+    "start": "pnpm --filter @friendly/server start",
+    "test:balance": "tsx scripts/balance.ts",
+    "test:perf": "tsx scripts/performance.ts",
+    "format": "prettier --write 'apps/*/src/**/*.{ts,tsx,css}' 'packages/*/src/**/*.ts' 'tests/**/*.ts' 'scripts/*.ts'"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24.19.5",
+    "@friendly/protocol": "workspace:*",
+    "@friendly/sim": "workspace:*",
+    "@colyseus/sdk": "0.18.11",
+    "@colyseus/core": "0.18.33",
+    "@colyseus/schema": "^5.0.8",
+    "tsx": "^4.23.18",
+    "typescript": "~6.0.3",
+    "prettier": "^3.6.2",
+    "esbuild": "^0.28.2"
+  }
+}

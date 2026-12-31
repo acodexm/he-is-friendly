@@ -1,0 +1,23 @@
+{
+  "name": "@friendly/server",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "esbuild src/main.ts --platform=node --format=esm --target=node22 --bundle --external:@colyseus/* --external:express --outfile=dist/main.js",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@friendly/protocol": "workspace:*",
+    "@friendly/sim": "workspace:*",
+    "@colyseus/core": "0.18.33",
+    "@colyseus/schema": "^5.0.8",
+    "@colyseus/ws-transport": "0.18.7",
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "esbuild": "^0.28.2"
+  }
+}
