@@ -71,6 +71,9 @@ type Summary = {
   acks: number
   rejected: number
   delay95: number
+  lastSendMs: number
+  pending: number
+  oldestPendingMs: number
 }
 const pct = (v: number[], q: number) =>
   Math.round(v.sort((a, b) => a - b)[Math.floor(v.length * q)] ?? 0)
@@ -129,8 +132,14 @@ async function clients(url: string, rooms: number, duration: number) {
   process.send?.('ready')
   await once(process, 'message')
   measuring = true
-  let n = 0
-  const send = setInterval(() => {
+  // Anchor each batch to the same clock. A small delay on each setInterval
+  // callback used to consume the final second reserved for acknowledgements.
+  const start = performance.now()
+  const end = start + duration * 1000
+  let lastSend = start
+  for (let n = 1; n <= (duration - 1) * 5; n++) {
+    await delay(Math.max(0, start + n * 200 - performance.now()))
+    if (performance.now() >= end) break
     for (const c of conns) {
       const seq = ++c.seq
       // Like a held joystick. Every 4 s the direction changes.
@@ -142,11 +151,17 @@ async function clients(url: string, rooms: number, duration: number) {
       c.sent.set(seq, performance.now())
       commands++
     }
-    if (++n >= (duration - 1) * 5) clearInterval(send)
-  }, 200)
-  await delay(duration * 1000)
+    lastSend = performance.now()
+  }
+  await delay(Math.max(0, end - performance.now()))
   measuring = false
-  clearInterval(send)
+  const stopped = performance.now()
+  let pending = 0,
+    oldest = stopped
+  for (const c of conns) {
+    pending += c.sent.size
+    for (const sent of c.sent.values()) oldest = Math.min(oldest, sent)
+  }
   const summary: Summary = {
     updates,
     users: conns.length,
@@ -157,6 +172,9 @@ async function clients(url: string, rooms: number, duration: number) {
     acks,
     rejected,
     delay95: pct(lags, 0.95),
+    lastSendMs: Math.round(lastSend - start),
+    pending,
+    oldestPendingMs: Math.round(stopped - oldest),
   }
   process.send?.(summary)
   await once(process, 'message')
@@ -214,6 +232,9 @@ async function run(rooms: number, duration: number) {
         ack95ms: max('delay95'),
         commands: sum('commands'),
         acks: sum('acks'),
+        pending: sum('pending'),
+        oldestPendingMs: max('oldestPendingMs'),
+        lastSendMs: max('lastSendMs'),
         rejected: sum('rejected'),
         drops: sum('missed'),
         serverCpuPercent: Math.round((cpu.system + cpu.user) / duration / 1e4),
