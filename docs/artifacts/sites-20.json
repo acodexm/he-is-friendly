@@ -1,0 +1,39 @@
+{
+  "clients": 20,
+  "elapsedMs": 39286,
+  "minOverlapSeconds": 27,
+  "rooms": [
+    {
+      "users": 10,
+      "eleventh": "rejected",
+      "commands": 40,
+      "skewMs": 0,
+      "realtimeSeconds": 34,
+      "full": 45,
+      "deltas": 2425,
+      "requestedIntervalMs": 100,
+      "meanHz": 8.07,
+      "slowestHz": 7.87,
+      "p50Ms": 100,
+      "p95Ms": 237,
+      "concurrentCommandP95Ms": 172,
+      "finishedMs": 39286
+    },
+    {
+      "users": 10,
+      "eleventh": "rejected",
+      "commands": 40,
+      "skewMs": 200,
+      "realtimeSeconds": 34,
+      "full": 45,
+      "deltas": 2359,
+      "requestedIntervalMs": 100,
+      "meanHz": 7.85,
+      "slowestHz": 7.29,
+      "p50Ms": 101,
+      "p95Ms": 250,
+      "concurrentCommandP95Ms": 184,
+      "finishedMs": 39282
+    }
+  ]
+}

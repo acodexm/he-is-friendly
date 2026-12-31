@@ -1,0 +1,23 @@
+{
+  "browser": "161.0.8219.4",
+  "sessions": 10,
+  "rejectedEleventh": true,
+  "defences": 10,
+  "attacks": 10,
+  "clocks": [
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32
+  ],
+  "transfer": true,
+  "resumed": 10,
+  "hostAfterReturn": 6,
+  "errors": 0
+}

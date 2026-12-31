@@ -1,0 +1,18 @@
+{
+  "platform": "sites",
+  "ios": "iPhone 14 · iOS 27.0 Simulator / Safari",
+  "android": "Pixel 6 · Android 15 AVD / WebView 124.0.6367.219",
+  "viewportAndroid": [
+    412,
+    770
+  ],
+  "awayMs": 10185,
+  "disconnected": false,
+  "back": 20,
+  "attempts": 30,
+  "bonus": true,
+  "result": "Gracz Serce Żarty Poz. Pestka 77 26 490 4 Bruno 0 0 225 1",
+  "end": "Koniec cierpliwości · 2:03",
+  "rematch": true,
+  "errors": []
+}

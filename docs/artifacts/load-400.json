@@ -1,0 +1,1 @@
+{"rooms":400,"users":4000,"duration":60,"framesHz":10,"worstGroupP95Ms":125,"worstGroupP99Ms":142,"ack95ms":114,"commands":236000,"acks":236000,"rejected":0,"drops":0,"serverCpuPercent":54,"eventLoopP99Ms":46,"rssMB":426}
