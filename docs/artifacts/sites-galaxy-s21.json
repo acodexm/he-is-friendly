@@ -1,0 +1,40 @@
+{
+  "device": "Samsung Galaxy S21 (SM-G991B)",
+  "os": "Android 15",
+  "browser": "Brave 1.101.68",
+  "engine": "Chromium/159.0.8154.113",
+  "viewport": [
+    360,
+    654
+  ],
+  "platform": "https://on-nic-nie-zrobi.brawnyfort.chatgpt.site",
+  "opponent": "WebKit 27.2 (macOS)",
+  "invite": true,
+  "breed": "Husky",
+  "sprinkler": true,
+  "afterBuild": 120,
+  "main": {
+    "buttons": 11,
+    "minSize": 48,
+    "issue": []
+  },
+  "attackLayout": {
+    "buttons": 8,
+    "minSize": 48,
+    "issue": []
+  },
+  "desktopOfflineMs": 10263,
+  "signalled": true,
+  "secondsAfterRecovery": [
+    16,
+    16
+  ],
+  "attempts": 30,
+  "bonus": true,
+  "score": "Gracz Serce Żarty Poz. Reks 89 26 485 5 Pestka 0 0 225 1",
+  "verdict": "Koniec cierpliwości · 2:05",
+  "identicalResults": true,
+  "rematch": true,
+  "initialCoins": 200,
+  "errors": []
+}

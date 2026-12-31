@@ -41,6 +41,20 @@ Połączenie odcięto w jednym kontekście przeglądarki. Po powrocie sprawdzono
   <img src="artifacts/sites-wynik.png" alt="Wynik na Sites" width="31%">
 </p>
 
+### Fizyczny Samsung Galaxy S21 i WebKit na Macu
+
+W [meczu na publicznym serwerze](artifacts/sites-galaxy-s21.json) komputer z WebKit 27.2 założył pokój dla dwóch graczy. Galaxy S21 z Androidem 15 otworzył zaproszenie w Brave 1.101.68. Telefon pobrał grę i stan meczu bezpośrednio z publicznej domeny Sites. Skrypt przez USB wysyłał zdarzenia dotyku do karty z grą. Używał rzeczywistego zegara serwera.
+
+Na telefonie wybrano husky, zbudowano zraszacz za 80 smaczków i przesunięto psa do bramy. Skrypt nacisnął przycisk wysłania szczeniaka 30 razy i wybrał premię. Przyciski dostępne na głównym ekranie meczu i w panelu ataku miały co najmniej 48 × 48 pikseli CSS. Przy rozmiarze widoku 360 × 654 wszystkie mieściły się na ekranie, a środki przycisków były dostępne dla dotyku.
+
+Na 10,26 s wyłączono sieć w przeglądarce przeciwnika na komputerze. Telefon pokazał utratę połączenia z rywalem. Po powrocie oba zegary wskazały 0:16. **Mecz zakończył się po 2:05 wynikiem 89 do 0.** Tabele wyników i przyczyna zakończenia były identyczne. [Rewanż pod tym samym linkiem](artifacts/sites-galaxy-s21-rewanz.png) rozpoczął się z saldem 200 smaczków po obu stronach.
+
+<p align="center">
+  <img src="artifacts/sites-galaxy-s21-budowa.png" alt="Galaxy S21 po zbudowaniu zraszacza, 120 smaczków" width="31%">
+  <img src="artifacts/sites-galaxy-s21-ulewa.png" alt="Husky przy bramie podczas ulewy na Galaxy S21" width="31%">
+  <img src="artifacts/sites-galaxy-s21-wynik.png" alt="Wynik meczu na Galaxy S21, 89 do 0" width="31%">
+</p>
+
 ### Symulator iOS i emulator Androida
 
 Mecz po obu stronach miał prawdziwy zegar serwera. Narzędzia testowe sterowały Safari w symulatorze iPhone’a 14 z iOS 27.0 oraz Chromium WebView 124.0.6367.219 w emulatorze Pixela 6 z Androidem 15. Android uruchamiał pokój i wybierał limit dwóch osób. Safari otwierało dokładnie ten sam link. Po wyborze ras i zraszacza przełączono Safari w tło na około 10 s i wrócono. System pozwolił utrzymać sesję. Jest to odrębna próba od odcięcia sieci opisanego powyżej.
@@ -94,18 +108,23 @@ P95 oznacza czas, w którym zmieściło się 95% mierzonych odpowiedzi. W teści
 
 [Scena obciążeniowa](../tests/fixtures/stress.ts) utrzymuje przez minutę co najmniej 60 aktywnych rekrutów, 12 neutralnych psów i 24 budowle. Uzupełnia zużyte pułapki i brakujące jednostki. Po rozgrzewce mierzy odstępy między rysowanymi klatkami. Ograniczenie ruchu jest wyłączone, współczynnik rozdzielczości renderera wynosi 1,8. Ta próba izoluje scenę Three.js i symulację, bez nakładki React i usługi pokojów.
 
+**Fizyczny Galaxy S21 osiągnął średnio 59,92 kl./s przez 60 sekund.** Pomiar objął 3595 odstępów między klatkami. Jeden trwał dłużej niż 33,6 ms. Gra utrzymała współczynnik renderowania 1,8 od początku do końca próby. Podczas testu karta była widoczna, a telefon pozostał w pionie.
+
+Samsung Galaxy S21 (SM-G991B) z Androidem 15 i ekranem 1080 × 2400 uruchomił stronę deweloperską `/pomiar.html` przez USB. Użyto Brave 1.101.68 z silnikiem Chromium 159.0.8154.113. Przeglądarka zwróciła „Brave” w polu identyfikatora GPU. [Dane z urządzenia](artifacts/perf-galaxy-s21.json) zawierają tę wartość bez zmian.
+
 | Środowisko testowe | Rozmiar CSS | Średnio kl./s | p95 klatki | p99 klatki | Najdłuższa |
 | --- | --- | ---: | ---: | ---: | ---: |
+| [Brave, fizyczny Galaxy S21](artifacts/perf-galaxy-s21.json) | 360 × 654 | 59,92 | 17,8 ms | 18,9 ms | 35,1 ms |
 | [Google Chrome 159, macOS](artifacts/performance-chrome.json) | 390 × 844 | 60,00 | 18,0 ms | 18,4 ms | 18,8 ms |
 | [WebKit 27.2, macOS](artifacts/performance-webkit.json) | 390 × 844 | 56,90 | 32,0 ms | 33,0 ms | 34,0 ms |
 | [Safari, symulator iPhone’a 14](artifacts/perf-ios-sim.png) | 390 × 699 | 52,77 | 29,0 ms | 32,0 ms | 63,0 ms |
 | [WebView, emulator Pixela 6](artifacts/perf-android-emu.json) | 412 × 770 | 59,97 | 17,7 ms | 20,4 ms | 41,5 ms |
 
-Wszystkie cztery próby korzystały z grafiki Apple M4. [Ekran wyniku z Androida](artifacts/perf-android-emu.png) i [wynik z iOS](artifacts/perf-ios-sim.png) pochodzą ze strony deweloperskiej `/pomiar.html`.
+Cztery próby na Macu, w tym symulator iOS i emulator Androida, korzystały z grafiki Apple M4. [Wynik z emulatora Androida](artifacts/perf-android-emu.png) i [wynik z symulatora iOS](artifacts/perf-ios-sim.png) pochodzą z tej samej strony pomiarowej.
 
 ## Otwarte punkty
 
-1. **Fizyczne telefony.** Pozostaje rozegrać spotkanie na dwóch różnych urządzeniach z Chrome na Androidzie i Safari na iOS. Sprawdzić zaproszenie z QR, powrót po przełączeniu aplikacji, wynik i rewanż zarówno w sieci lokalnej, jak i na publicznym wdrożeniu. Nie korzystano z prywatnego telefonu.
-2. **Cel 30 kl./s przez 60 s na sprzęcie mobilnym.** Na fizycznych urządzeniach otworzyć `/pomiar.html` przez adres LAN komputera z `pnpm dev`, zapisać model, system, wersję przeglądarki, liczbę klatek, percentyle i informację o zmianie rozdzielczości. Nie potwierdzono zachowania po nagrzaniu telefonu.
+1. **Dwa fizyczne telefony.** Pozostaje rozegrać spotkanie w Chrome na Androidzie i Safari na iOS. Sprawdzić zaproszenie z QR, powrót po przełączeniu aplikacji, wynik i rewanż zarówno w sieci lokalnej, jak i na publicznym wdrożeniu.
+2. **Płynność na innych urządzeniach.** Galaxy S21 w Brave przekroczył cel 30 kl./s średnio przez minutę. Pozostają próby w Chrome na Androidzie i Safari na fizycznym iPhonie oraz ponowienie pomiaru po długiej grze, gdy urządzenia się nagrzeją.
 3. **Skala usługi publicznej.** Zweryfikowano dwa równoczesne pełne pokoje, jeden pokój w dziesięciu przeglądarkach i pojedynki. Nie wyznaczono globalnej przepustowości hostingu, wpływu wielu regionów, wielodniowego obciążenia ani przyrostu rozmiaru bazy przy dużej liczbie trwałych linków.
 4. **Balans w praktyce.** Gry kontrolne botów nie zastępują obserwacji ludzi. W większej grupie kilku graczy może skupić atak na jednej posesji. Symetria odległości nie rozstrzyga, jak często taka strategia wygrywa.

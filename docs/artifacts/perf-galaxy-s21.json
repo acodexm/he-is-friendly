@@ -1,0 +1,37 @@
+{
+  "browser": "Brave 1.101.68",
+  "engine": "Chromium/159.0.8154.113",
+  "device": "Samsung Galaxy S21 (SM-G991B)",
+  "system": "Android 15",
+  "physicalDevice": true,
+  "screen": [
+    1080,
+    2400
+  ],
+  "devicePixelRatio": 3,
+  "seconds": 60,
+  "view": [
+    360,
+    654
+  ],
+  "gpu": "Brave",
+  "dprStart": 1.8,
+  "dprEnd": 1.8,
+  "minActive": 60,
+  "minNeutral": 12,
+  "minTowers": 24,
+  "steps": 1248,
+  "frames": 3595,
+  "meanFps": 59.92,
+  "meanMs": 16.69,
+  "p50Ms": 16.7,
+  "p95Ms": 17.8,
+  "p99Ms": 18.9,
+  "maxMs": 35.1,
+  "over33ms": 1,
+  "avgTriangles": 351383,
+  "avgCalls": 209,
+  "hidden": false,
+  "rotated": false,
+  "valid": true
+}
