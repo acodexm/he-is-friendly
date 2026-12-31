@@ -17,7 +17,7 @@ import {
   pos,
   record,
   replay,
-  spawn,
+  gate,
   step,
   submit,
   ticks,
@@ -41,7 +41,6 @@ function before(second: number, n = 2) {
 function bossGame(n = 2) {
   const m = before(B.boss.time, n)
   step(m)
-  m.dogs = []
   return m
 }
 
@@ -71,7 +70,6 @@ test('Sześć wydarzeń co 90 sekund, bez powtórki między seriami, z dokładny
     assert.equal(event.start, start)
     assert.equal(event.kind, kind)
     assert.equal(event.end, start + ticks(B.events[kind]))
-    m.dogs = []
     advance(m, ticks(B.events[kind]) - 1)
     assert.equal(matchSchema.parse(m).park?.kind, kind)
     step(m)
@@ -98,11 +96,10 @@ test('Ulewa zmywa tylko drzewa, przyspiesza regenerację przez 15 s i nie zmieni
     assert.equal(o.owner, o.kind === 'tree' ? null : i % m.players.length)
     assert.equal(o.xpAt[0], ticks(99))
   }
-  m.dogs = []
   advance(m, ticks(15) - 1)
-  for (const p of m.players) assert.ok(Math.abs(p.hero.bladder - 30) < 1e-8)
+  for (const p of m.players) assert.ok(Math.abs(p.hero.bladder - 48) < 1e-8)
   step(m)
-  for (const p of m.players) assert.ok(Math.abs(p.hero.bladder - 30.05) < 1e-8)
+  for (const p of m.players) assert.ok(Math.abs(p.hero.bladder - 48.08) < 1e-8)
 })
 
 test('Grill trwa 20 s. Odbiór na granicy zasięgu dzieli nagrodę, kolejne wejście jej nie powtarza', () => {
@@ -146,39 +143,30 @@ test('Grill trwa 20 s. Odbiór na granicy zasięgu dzieli nagrodę, kolejne wej�
   )
 })
 
-test('Wiewiórka przebiega przez środek. Pościg trwa raz po 3 s, po czym psy obu stron wracają na trasę', () => {
-  const m = before(90)
+test('Wiewiórka przebiega przez środek. Każdy pies, który ją dopadł w tej samej chwili, dostaje jedną nagrodę', () => {
+  const m = before(90, 3)
   m.events[0] = 'squirrel'
-  const dogs = [0, 1].map((s) => spawn(m, s, 'bulldog', false, 1 - s))
-  for (const [s, d] of dogs.entries()) d.pos = pos(-3.2, s ? -0.5 : 0.5)
   step(m)
-  const event = m.park!
-  assert.deepEqual(event.animal, pos(-6, 0))
-  assert.ok(dogs.every((d) => d.pos.x < -3.2 && d.distraction === event.start + ticks(3)))
-  advance(m, ticks(3))
-  assert.ok(Math.abs(event.animal!.x) < 0.06)
-  for (const d of dogs) {
-    assert.equal(d.distraction, 0)
-    assert.equal(d.squirrel, event.start)
-    assert.ok(d.path.length > 0)
-  }
+  assert.deepEqual(m.park!.animal, pos(-6, 0))
   advance(m, ticks(3) - 1)
-  assert.deepEqual(event.animal, pos(6, 0))
+  assert.ok(Math.abs(m.park!.animal!.x) < 0.1)
+  for (const p of m.players.slice(0, 2)) p.hero.pos = pos(0, 0.5)
   step(m)
-  assert.equal(m.park, null)
-  advance(m, ticks(15))
-  assert.ok(dogs.every((d) => !m.dogs.includes(d)))
+  assert.equal(m.park!.animal, null)
+  advance(m, ticks(1))
   assert.deepEqual(
-    m.players.map((p) => p.raids),
-    [1, 1],
+    m.players.map((p) => p.xp),
+    [35, 35, 0],
   )
+  assert.equal(m.park!.animal, null)
+  advance(m, ticks(2))
+  assert.equal(m.park, null)
 })
 
 test('Bonifacy pojawia się o 4:00, odpowiada wyłącznie napastnikom co sekundę i wraca do pomnika po utracie celu', () => {
   const m = before(240)
   assert.equal(m.boss, null)
   step(m)
-  m.dogs = []
   const cat = matchSchema.parse(m).boss!
   assert.equal(cat.hp, 450)
   assert.equal(cat.id, MAX_PLAYERS)
@@ -214,7 +202,8 @@ test('Ostatni cios wygrywa z wcześniejszym wkładem, pomoc kota trwa 30 s i dzi
   const hit = { type: 'skill', key: 'q', target: MAX_PLAYERS } as const
   assert.equal(command(m, 1, hit), null)
   const when = m.tick
-  const dog = spawn(m, 1, 'bulldog')
+  const dog = m.players[0].hero
+  dog.pos = gate(1)
   step(m)
   assert.equal(m.boss, null)
   assert.deepEqual(
@@ -226,19 +215,21 @@ test('Ostatni cios wygrywa z wcześniejszym wkładem, pomoc kota trwa 30 s i dzi
     [0, when + ticks(30)],
   )
   assert.equal(m.towers.length, 0)
-  assert.equal(dog.stun, m.tick + ticks(2))
-  assert.equal(command(m, 0, hit), 'target')
+  assert.equal(dog.stun, m.tick + ticks(0.6))
+  assert.equal(command(m, 0, hit), 'stun')
+  dog.pos = bed(0)
   assert.equal(m.effects.filter((f) => f.kind === 'boss' && f.value > 0).length, 1)
-  m.dogs = []
   advance(m, ticks(30))
   assert.equal(m.boss, null)
   assert.deepEqual(
     m.players.map((p) => p.xp),
     [0, 80],
   )
-  const after = spawn(m, 1, 'bulldog')
+  const last = dog.stun
+  dog.pos = gate(1)
   step(m)
-  assert.equal(after.stun, 0)
+  assert.equal(dog.stun, last)
+  assert.equal(command(m, 0, hit), 'target')
 })
 
 test('Jednoczesne dobicie Bonifacego rozlicza oba ciosy nawet przy 1 HP i w obu kolejnościach komend', () => {
@@ -274,13 +265,14 @@ test('Jednoczesne dobicie Bonifacego rozlicza oba ciosy nawet przy 1 HP i w obu 
   }
 })
 
-test('Automatyczne ataki rozstrzygane razem dają remis również w pokoju trzech graczy', () => {
+test('Zlecone ataki rozstrzygane razem dają remis również w pokoju trzech graczy', () => {
   for (const n of [2, 3]) {
     const m = bossGame(n)
     heroesByCat(m, 1.3)
     for (const p of m.players) {
       damage(m, m.boss!, 440 / n, p.hero.id, true)
       p.hero.attackAt = m.tick + 1
+      assert.equal(command(m, p.hero.id, { type: 'attack', target: MAX_PLAYERS }), null)
     }
     step(m)
     assert.equal(m.boss, null)

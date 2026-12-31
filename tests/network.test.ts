@@ -75,8 +75,8 @@ test('Dwie sesje, odliczanie, ruch i powrót po zerwanym połączeniu', async (t
   host.send('command', packet(1, { type: 'ready', breed: 'lab', trait }))
   guest.send('command', packet(1, { type: 'ready', breed: 'lab', trait }))
   const [x, y] = await Promise.all([
-    wait1((f) => f.match.phase === 'prep'),
-    wait2((f) => f.match.phase === 'prep'),
+    wait1((f) => f.match.phase === 'game'),
+    wait2((f) => f.match.phase === 'game'),
   ])
   assert.ok(Math.abs(x.match.tick - y.match.tick) <= 2)
   guest.send('command', packet(2, { type: 'move', to: { x: 1, y: -8 } }))
@@ -90,7 +90,7 @@ test('Dwie sesje, odliczanie, ruch i powrót po zerwanym połączeniu', async (t
   const f = await track(back)((f) => f.connected[1])
   assert.equal(f.side, 1)
   assert.equal(f.match.players[1].name, 'Cywil')
-  assert.equal(f.match.players[1].coins, 200)
+  assert.equal(f.match.players[1].coins, 218)
   assert.deepEqual(f.match.players[1].hero.pos, { x: 1, y: -8 })
   assert.ok(f.match.tick - moved.match.tick >= 190)
   await back.leave()

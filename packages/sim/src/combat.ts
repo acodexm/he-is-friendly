@@ -1,8 +1,9 @@
 import type { Fighter, Hero, Match, Player, Side } from '@friendly/protocol'
 import { B, HZ, ticks } from './config'
-import { bed, dist, inYard, active } from './map'
+import { bed, dist, district, inYard, active } from './map'
 import { has, gainXp } from './economy'
 import { fx } from './match'
+import { allied } from './teams'
 
 // Do not leave a phantom sliver of HP or delay a cast by one step after a
 // sequence of fractional gains such as ten ticks of +0.7 energy at the kennel.
@@ -45,19 +46,20 @@ export function cancel(h: Hero) {
   h.focus = 0
 }
 export function enemies(m: Match, s: Side, global = false): Fighter[] {
-  const targets: Fighter[] = m.dogs.filter((d) => d.defender === s && d.hp > 0)
+  const targets: Fighter[] = []
+  const zone = district(m.players[s].hero.pos, m.players.length)
   for (const p of m.players) {
     const rival = p.hero
     if (
-      rival.id !== s &&
+      !allied(m, s, rival.id) &&
       p.outAt === null &&
       rival.hp > 0 &&
       rival.invulnerable <= m.tick &&
-      (global || !inYard(rival.id, rival.pos, m.players.length))
+      (global || district(rival.pos, m.players.length) === zone)
     )
       targets.push(rival)
   }
-  if (m.boss && (m.boss.hp > 0 || m.boss.hit === m.tick)) targets.push(m.boss)
+  if (m.boss && (global || zone === -1) && (m.boss.hp > 0 || m.boss.hit === m.tick)) targets.push(m.boss)
   return targets
 }
 export function damage(m: Match, f: Fighter, amount: number, attacker: Side | null, byHero = false) {
@@ -81,7 +83,7 @@ function applyDamage(
     amount = resource(amount - absorbed)
     f.shield = resource(f.shield - absorbed)
     if (amount <= 0) return
-    if (f.focus > 0 || f.intent.type === 'recall') cancel(f)
+    if (byHero && f.intent.type === 'prank' && f.focus > 0) cancel(f)
   }
   if (attacker !== null && 'damage' in f) {
     f.damage[attacker] += amount
@@ -91,7 +93,7 @@ function applyDamage(
   f.hit = m.tick
   f.hp = Math.max(0, resource(f.hp - amount))
   if (f.hp > 0 || 'damage' in f) return
-  fx(m, 'flee', f.pos, f.pos, 'breed' in f ? f.id : f.defender)
+  fx(m, 'flee', f.pos, f.pos, f.id)
   if ('breed' in f) {
     cancel(f)
     f.rest = m.tick + restTime(m.players[f.id])
@@ -100,7 +102,7 @@ function applyDamage(
   return () => {
     if ('breed' in f) {
       if (attacker !== null) gainXp(m, attacker, B.xp.hero)
-    } else gainXp(m, f.defender, B.xp.defence)
+    }
     if (byHero && attacker !== null) {
       const h = m.players[attacker].hero
       if (h.breed === 'lab') heal(h, B.heroes.lab.heal)
@@ -142,11 +144,13 @@ export function basicAttacks(m: Match) {
     const p = m.players[s],
       h = p.hero
     if (unavailable(h, m.tick) || h.attackAt > m.tick) continue
-    const targets = enemies(m, s).filter((t) => dist(h.pos, t.pos) <= attackRange(p) + 1e-8)
+    // Walking past another dog never starts a fight. One explicit tap gives one
+    // bite. Bonifacy is the sole sustained PvE target.
     const intent = h.intent
-    const priority = intent.type === 'attack' ? targets.find((t) => t.id === intent.target) : null
-    const target =
-      priority ?? targets.sort((a, b) => dist(h.pos, a.pos) - dist(h.pos, b.pos) || a.id - b.id)[0]
+    if (intent.type !== 'attack') continue
+    const target = enemies(m, s).find(
+      (t) => t.id === intent.target && dist(h.pos, t.pos) <= attackRange(p) + 1e-8,
+    )
     if (!target) continue
     h.attacked = m.tick
     h.attackAt =
@@ -154,6 +158,7 @@ export function basicAttacks(m: Match) {
       ticks(B.combat.delay / (h.breed === 'chi' && h.ultimate > m.tick ? B.heroes.chi.rRate : 1))
     h.facing = Math.atan2(target.pos.x - h.pos.x, target.pos.y - h.pos.y)
     hits.push({ s, target, value: basicAttack(m, s, target) })
+    if ('breed' in target) cancel(h)
   }
   const rewards: (() => void)[] = []
   for (const hit of hits) {

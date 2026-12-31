@@ -20,7 +20,9 @@ import {
   newHero,
   payInfo,
   restTime,
-  spawn,
+  lampFor,
+  prankTime,
+  spout,
   speed,
   step,
   ticks,
@@ -96,10 +98,12 @@ const effects: Record<Perk, Verify> = {
     near(basicAttack(m, 0, target), B.heroes.lab.attack * 1.3)
   },
   fetch(m, p, activate) {
-    const d = spawn(m, 0, 'bulldog')
+    const d = m.players[1].hero
+    d.pos = gate(0)
     p.hero.pos = at(0, 0, 5)
+    assert.equal(command(m, 0, { type: 'attack', target: 1 }), null)
     basicAttacks(m)
-    assert.equal(d.hp, 260)
+    assert.equal(d.hp, d.maxHp)
     activate()
     basicAttacks(m)
     assert.equal(d.hp, d.maxHp - B.heroes.lab.attack)
@@ -109,10 +113,10 @@ const effects: Record<Perk, Verify> = {
     p.hero.energy = 0
     activate()
     advance(m, ticks(1))
-    near(p.hero.energy, 7)
+    near(p.hero.energy, 8)
     p.hero.pos = bed(0)
     advance(m, ticks(1))
-    near(p.hero.energy, 21)
+    near(p.hero.energy, 24)
   },
   nap(m, p, activate) {
     p.hero.trait = 'sleepy'
@@ -131,32 +135,32 @@ const effects: Record<Perk, Verify> = {
     p.hero.pos = tree.pos
     activate()
     assert.equal(command(m, 0, { type: 'interact', target: tree.id }), null)
-    advance(m, ticks(1) - 1)
+    advance(m, ticks(B.perks.fastMark) - 1)
     assert.equal(tree.owner, null)
     step(m)
     assert.equal(tree.owner, 0)
-    assert.equal(p.hero.bladder, 75)
-    assert.equal(p.xp, 20)
+    assert.equal(p.hero.bladder, 80)
+    assert.equal(p.xp, 35)
   },
   portion(m, _p, activate) {
     activate()
-    assert.equal(payout(m), 30)
+    assert.equal(payout(m), 23)
   },
   green(m, _p, activate) {
     for (const item of m.places) if (item.kind === 'tree') item.owner = 0
     activate()
     assert.equal(payInfo(m, 0).territory.tree, 12)
-    assert.equal(payout(m), 37)
+    assert.equal(payout(m), 30)
   },
   plumber(m, _p, activate) {
     for (const item of m.places) if (item.kind === 'hydrant') item.owner = 0
     activate()
     assert.equal(payInfo(m, 0).territory.hydrant, 16)
-    assert.equal(payout(m), 41)
+    assert.equal(payout(m), 34)
   },
   handy(m, p, activate) {
     activate()
-    assert.equal(command(m, 0, { type: 'build', kind: 'ball', at: at(0, 1, 9) }), null)
+    assert.equal(command(m, 0, { type: 'build', kind: 'ball', at: at(0, 1, 10) }), null)
     assert.equal(p.coins, 140)
     const [tower] = m.towers
     assert.equal(command(m, 0, { type: 'upgrade', id: tower.id }), null)
@@ -165,7 +169,7 @@ const effects: Record<Perk, Verify> = {
     assert.equal(p.coins, 140)
   },
   sale(m, p, activate) {
-    assert.equal(command(m, 0, { type: 'build', kind: 'ball', at: at(0, 1, 9) }), null)
+    assert.equal(command(m, 0, { type: 'build', kind: 'ball', at: at(0, 1, 10) }), null)
     const [t] = m.towers
     activate()
     assert.equal(command(m, 1, { type: 'sell', id: t.id }), 'notYours')
@@ -173,7 +177,7 @@ const effects: Record<Perk, Verify> = {
     assert.equal(p.coins, 182)
     assert.equal(command(m, 0, { type: 'sell', id: t.id }), 'notYours')
     grant(m, 'handy')
-    assert.equal(command(m, 0, { type: 'build', kind: 'water', at: at(0, 1, 9) }), null)
+    assert.equal(command(m, 0, { type: 'build', kind: 'water', at: at(0, 1, 10) }), null)
     const id = m.towers[0].id
     assert.equal(command(m, 0, { type: 'upgrade', id }), null)
     assert.equal(command(m, 0, { type: 'sell', id }), null)
@@ -181,54 +185,53 @@ const effects: Record<Perk, Verify> = {
   },
   slipper(m, _p, activate) {
     assert.equal(command(m, 0, { type: 'build', kind: 'granny', at: at(0, -1, 11) }), null)
-    const d = spawn(m, 0, 'bulldog')
+    const d = m.players[1].hero
+    d.pos = at(0, -1, 7.4)
+    lampFor(m, 0).owner = 1
     defenceStep(m)
-    assert.equal(d.hp, 260)
+    assert.equal(d.hp, d.maxHp)
     activate()
     defenceStep(m)
-    assert.equal(d.hp, 235)
+    assert.equal(d.hp, d.maxHp - B.towers.granny.base)
   },
   wet(m, _p, activate) {
     assert.equal(command(m, 0, { type: 'build', kind: 'water', at: at(0, 1, 8) }), null)
-    const dogs = [spawn(m, 0, 'bulldog'), spawn(m, 0, 'lab')]
+    const d = m.players[1].hero
+    d.pos = at(0, 0.2, 8.5)
+    lampFor(m, 0).owner = 1
     activate()
     defenceStep(m)
-    assert.ok(dogs.every((d) => d.hp === d.maxHp - 13))
+    near(d.hp, d.maxHp - 11.7)
     assert.equal(command(m, 0, { type: 'upgrade', id: m.towers[0].id }), null)
-    m.tick += ticks(1)
+    m.tick += ticks(3)
     defenceStep(m)
-    for (const d of dogs) near(d.hp, d.maxHp - 13 - 20.8)
+    near(d.hp, d.maxHp - 11.7 - 18.2)
   },
   freshBall(m, _p, activate) {
-    assert.equal(command(m, 0, { type: 'build', kind: 'ball', at: at(0, 1, 9) }), null)
-    spawn(m, 0, 'puppy')
+    assert.equal(command(m, 0, { type: 'build', kind: 'ball', at: at(0, 1, 10) }), null)
+    m.players[1].hero.pos = at(0, 0.2, 9)
+    lampFor(m, 0).owner = 1
     activate()
     defenceStep(m)
-    assert.equal(m.towers[0].readyAt, m.tick + ticks(5))
+    assert.equal(m.towers[0].readyAt, m.tick + ticks(6))
   },
-  pack(m, _p, activate) {
-    assert.equal(command(m, 0, { type: 'send', kind: 'puppy' }), null)
+  sip(m, p, activate) {
+    p.hero.bladder = 0
+    p.hero.pos = spout(0)
     activate()
-    assert.equal(command(m, 0, { type: 'send', kind: 'puppy' }), null)
-    spawn(m, 1, 'puppy')
-    assert.deepEqual(
-      m.dogs.map((d) => [d.hp, d.maxHp]),
-      [
-        [32, 32],
-        [48, 48],
-        [32, 32],
-      ],
-    )
+    assert.equal(command(m, 0, { type: 'interact', target: 'fountain' }), null)
+    advance(m, ticks(B.perks.sip) - 1)
+    assert.ok(p.hero.bladder < p.hero.bladderMax)
+    step(m)
+    assert.equal(p.hero.bladder, p.hero.bladderMax)
   },
-  race(m, _p, activate) {
-    assert.equal(command(m, 0, { type: 'send', kind: 'york' }), null)
+  nimble(m, p, activate) {
+    const other = m.players[1]
     activate()
-    assert.equal(command(m, 0, { type: 'send', kind: 'york' }), null)
-    spawn(m, 1, 'york')
-    assert.deepEqual(
-      m.dogs.map((d) => d.speed),
-      [2.8, 2.8 * 1.2, 2.8],
-    )
+    for (const kind of ['dig', 'bark', 'sausage'] as const) {
+      assert.equal(prankTime(p, kind), ticks(0.7 * B.pranks[kind].time))
+      assert.equal(prankTime(other, kind), ticks(B.pranks[kind].time))
+    }
   },
   lastBite(m, p, activate) {
     activate()
@@ -318,8 +321,8 @@ test('Zdobycie Twardej skóry lub awans podczas odpoczynku nie ożywia bohatera 
   assert.equal(command(m, 0, { type: 'perk', perk: 'skin' }), null)
   assert.equal(p.hero.hp, 0)
   assert.equal(p.hero.maxHp, 308)
-  assert.equal(command(m, 0, { type: 'build', kind: 'poop', at: at(0, 0, 8) }), null)
-  assert.equal(command(m, 0, { type: 'send', kind: 'puppy' }), null)
+  assert.equal(command(m, 0, { type: 'drop' }), 'rest')
+  assert.equal(command(m, 0, { type: 'build', kind: 'ball', at: at(0, 0, 8) }), null)
   advance(m, ticks(8))
   assert.equal(p.hero.hp, 308)
 })

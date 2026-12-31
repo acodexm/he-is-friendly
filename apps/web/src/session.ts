@@ -1,5 +1,13 @@
-import { VERSION, ERRORS, type Frame, type Command, type Packet, type Reason } from '@friendly/protocol'
-import { advance, createMatch, HZ, submit } from '@friendly/sim'
+import {
+  VERSION,
+  MAX_PLAYERS,
+  ERRORS,
+  type Frame,
+  type Command,
+  type Packet,
+  type Reason,
+} from '@friendly/protocol'
+import { B, advance, createMatch, HZ, submit, ticks } from '@friendly/sim'
 
 export type State = 'online' | 'reconnecting' | 'lost'
 export interface Listener {
@@ -16,10 +24,12 @@ export interface Session {
   send: (cmd: Command) => void
   close: () => void
   pause: (paused: boolean) => void
+  simulateEnd?: () => void
 }
 export function localGame(name: string, listener: Listener): Session {
   const random = crypto.getRandomValues(new Uint32Array(1))[0]
-  const match = createMatch(random, [name, 'Burek • bot'], [false, true])
+  const match = createMatch(random, [name], [], 1, MAX_PLAYERS)
+  match.lineup = { slots: 2, size: 1 }
   let last = performance.now(),
     paused = false,
     seq = 0,
@@ -28,8 +38,8 @@ export function localGame(name: string, listener: Listener): Session {
     listener.frame({
       v: VERSION,
       side: 0,
-      connected: [true, true],
-      departed: [false, false],
+      connected: match.players.map(() => true),
+      departed: match.players.map(() => false),
       match,
       rev: seq,
       saved: null,
@@ -54,13 +64,21 @@ export function localGame(name: string, listener: Listener): Session {
     send(cmd) {
       if (stopped) return
       const packet: Packet = { v: VERSION, seq: ++seq, round: match.round, cmd }
-      const reason = submit(match, 0, packet)
+      let reason = submit(match, 0, packet)
+      if (!reason && cmd.type === 'ready' && match.phase === 'select') {
+        reason = submit(match, 0, { v: VERSION, seq: ++seq, round: match.round, cmd: { type: 'start' } })
+      }
       if (reason) listener.error(reason)
       else emit()
     },
     close() {
       stopped = true
       clearInterval(timer)
+    },
+    simulateEnd() {
+      if (stopped || match.players[0].outAt === null || match.phase === 'result') return
+      advance(match, ticks(B.limit) - match.tick)
+      emit()
     },
     pause(value) {
       paused = value

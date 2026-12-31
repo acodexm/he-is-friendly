@@ -12,7 +12,8 @@ import {
   type Packet,
   type SiteRequest,
 } from '@friendly/protocol'
-import { ticks } from '@friendly/sim'
+import { ticks, lampFor, pos } from '@friendly/sim'
+import { upgradeRoom } from '../apps/server/src/upgrade'
 import { diskArchive } from '../apps/server/src/archive'
 import {
   newRoom,
@@ -81,7 +82,7 @@ test('Po ponownym otwarciu bazy SQLite pierwszy wracający decyduje, czas rusza 
   const now = start + 45670
   expire(r, now, false)
   assert.equal(send(r, 'Saba', { type: 'build', kind: 'water', at: { x: 1, y: 10 } }, now), null)
-  assert.equal(send(r, 'Bolek', { type: 'send', kind: 'husky' }, now), null)
+  assert.equal(send(r, 'Bolek', { type: 'drop' }, now), null)
   r.game.players[1].choices = ['skin', 'teeth', 'fetch']
   r.game.players[1].pending = 1
   leave(r, 0, now)
@@ -99,7 +100,7 @@ test('Po ponownym otwarciu bazy SQLite pierwszy wracający decyduje, czas rusza 
   assert.equal(send(next, 'Bolek', { type: 'restore' }, later), null)
   assert.equal(next.waiting, true)
   assert.equal(next.game.host, 1)
-  assert.equal(send(next, 'Bolek', { type: 'send', kind: 'puppy' }, later), 'wait')
+  assert.equal(send(next, 'Bolek', { type: 'drop' }, later), 'wait')
   expire(next, later + 240000, false)
   assert.deepEqual(next.game, original)
   assert.equal(enter(next, 'Saba', 'Saba', later + 240000), 0)
@@ -108,7 +109,8 @@ test('Po ponownym otwarciu bazy SQLite pierwszy wracający decyduje, czas rusza 
   assert.equal(next.game.tick, original.tick + 20)
   assert.equal(next.game.players[1].name, 'Bolek')
   assert.deepEqual(next.game.players[1].choices, original.players[1].choices)
-  assert.equal(next.game.towers.length, 1)
+  assert.equal(next.game.towers.length, 2)
+  assert.equal(next.game.towers[1].kind, 'poop')
   frameSchema.parse(view(next, 1))
 })
 test('Powrót obu graczy, zmiana gospodarza podczas decyzji i nowa czysta gra pod tym samym kodem', () => {
@@ -133,7 +135,8 @@ test('Powrót obu graczy, zmiana gospodarza podczas decyzji i nowa czysta gra po
   assert.equal(r.game.capacity, 2)
   assert.equal(r.saved, null)
   assert.equal(r.game.players[0].coins, 200)
-  assert.deepEqual(r.game.dogs, [])
+  assert.deepEqual(r.game.towers, [])
+  assert.ok(!('dogs' in r.game))
   assert.equal(enter(r, 'Nowy', 'Nowy', later + 4), 1)
   ready(r)
 })
@@ -144,7 +147,7 @@ test('Utrata wszystkich połączeń naraz zatrzymuje mecz. Obcy nie odzyskuje cu
   r.seats.forEach((s) => (s.seen = start + 3600))
   expire(r, start + 86400000)
   assert.equal(r.asleep, true)
-  assert.equal(r.game.phase, 'prep')
+  assert.equal(r.game.phase, 'game')
   assert.equal(r.game.result, null)
   const tick = r.game.tick
   enter(r, 'Nowy', 'Nowy', start + 86400000)
@@ -176,7 +179,7 @@ test('Spóźniona wiadomość po wyjściu nie wybudza pokoju ani nie przejmuje r
 })
 // Exercise the exact SQL and optimistic concurrency code with a temporary local
 // SQLite database. Only the small D1 promise interface is adapted.
-function dbForTest() {
+function dbForTest(beforeCommit?: () => Promise<void>) {
   const db = new DatabaseSync(':memory:')
   db.exec(readFileSync('drizzle/0000_rooms.sql', 'utf8'))
   return {
@@ -192,12 +195,163 @@ function dbForTest() {
           return (stmt.get(...args) ?? null) as T | null
         },
         async run() {
+          if (sql.includes('WHERE code=? AND revision=?')) await beforeCommit?.()
           return { meta: { changes: Number(stmt.run(...args).changes) } }
         },
       }
     },
   }
 }
+// Previous wire format, including current grid slots that now block a prank.
+function legacy(r: StoredRoom) {
+  const m = r.game
+  return {
+    ...r,
+    game: {
+      ...m,
+      v: 3,
+      dogs: [{ kind: 'puppy', id: 33 }],
+      nextId: 34,
+      players: m.players.map(
+        ({
+          guardedUntil: _until,
+          lastRaid: _raid,
+          hero: { dropAt: _drop, immune: _immune, ...hero },
+          ...p
+        }) => ({
+          ...p,
+          hero: { ...hero, intent: { type: 'attack', target: 33 } },
+          perks: ['pack'],
+          choices: ['race', 'zoom', 'tank'],
+          puppies: 1,
+          sprinklers: 3,
+          income: 5,
+        }),
+      ),
+      places: m.places.map(({ gateOf: _gate, ...p }) => ({
+        ...p,
+        owner: p.kind === 'lamp' ? null : p.owner,
+      })),
+      towers: [pos(0, 8), pos(-1, 10), pos(1, 9), pos(0, 11), pos(1, 8)].map((q, i) => ({
+        id: 20 + i,
+        kind: i === 4 ? 'poop' : 'water',
+        pos: q,
+        side: 0,
+        up: false,
+        uses: 1,
+        spent: 80,
+        readyAt: 0,
+        off: 0,
+      })),
+    },
+  }
+}
+test('Zapis v3 na dysku zachowuje czas, graczy i teren. Za usunięte budowle przysługuje zwrot', (t) => {
+  const r = room()
+  ready(r)
+  expire(r, start + 45000, false)
+  r.game.places[0].owner = 1
+  r.game.players[1].patience = 66
+  const dir = mkdtempSync(join(tmpdir(), 'game-v3-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const filename = join(dir, 'rooms.sqlite')
+  const archive = diskArchive(filename)
+  const db = new DatabaseSync(filename)
+  db.prepare('INSERT INTO rooms(code,version,data) VALUES(?,?,?)').run(
+    code,
+    3,
+    JSON.stringify(legacy(r)),
+  )
+  db.close()
+  const restored = archive.read(code)!,
+    m = restored.game
+  assert.equal(m.v, v)
+  assert.equal(m.tick, r.game.tick)
+  assert.equal(m.random, r.game.random)
+  assert.equal(m.places[0].owner, 1)
+  assert.equal(m.players[1].patience, 66)
+  assert.equal(lampFor(m, 1).owner, 1)
+  assert.equal(m.players[0].hero.intent.type, 'idle')
+  assert.equal('dogs' in m, false)
+  assert.equal(m.towers.length, 3)
+  assert.equal(m.players[0].coins, r.game.players[0].coins + 160)
+  assert.deepEqual(m.players[1].perks, ['sip'])
+  assert.deepEqual(m.players[0].choices, ['nimble', 'zoom', 'tank'])
+  assert.deepEqual(restored.log.changes, [])
+  const before = structuredClone(restored)
+  upgradeRoom(restored)
+  assert.deepEqual(restored, before)
+  enter(restored, 'Bolek', 'Bolek', start + 3600000)
+  assert.equal(send(restored, 'Bolek', { type: 'restore' }, start + 3600001), null)
+  assert.equal(restored.waiting, true)
+  enter(restored, 'Saba', 'Saba', start + 3600002)
+  assert.equal(restored.waiting, false)
+  assert.equal(restored.game.host, 1)
+  assert.equal(restored.game.tick, m.tick)
+  frameSchema.parse(view(restored, 0))
+})
+
+test('Decyzja o wznowieniu po aktualizacji wczytuje także drugi zapis v3', () => {
+  const playing = room()
+  ready(playing)
+  expire(playing, start + 6500, false)
+  const lobby = legacy(room(['Bolek'], 2))
+  const stored = {
+    ...lobby,
+    saved: { game: legacy(playing).game, hashes: ['Saba', 'Bolek'] },
+  } as unknown as StoredRoom
+  upgradeRoom(stored)
+  assert.equal(stored.saved!.game.v, v)
+  assert.equal(stored.game.v, v)
+  assert.equal(send(stored, 'Bolek', { type: 'restore' }), null)
+  assert.equal(stored.game.tick, playing.game.tick)
+  assert.equal(stored.game.phase, 'game')
+  assert.equal(stored.waiting, true)
+  frameSchema.parse(view(stored, 1))
+})
+
+test('Sites · stare polecenie wysyłki w kolejce nie blokuje nowej komendy', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: start })
+  const db = dbForTest()
+  const host = await exchange(db, { type: 'create', capacity: 2, name: 'Saba', v }, 'test')
+  await exchange(db, { type: 'join', code: host.code, name: 'Bolek', v }, 'test')
+  const row = await db
+    .prepare('SELECT payload FROM live_rooms WHERE code=?')
+    .bind(host.code)
+    .first<{ payload: string }>()
+  const r = JSON.parse(row!.payload) as StoredRoom
+  ready(r)
+  r.game.tick = ticks(10)
+  r.game.phase = 'game'
+  const queue = [
+    {
+      hash: r.seats[0].hash,
+      at: start,
+      packets: [{ seq: 2, round: 1, v: 3, cmd: { type: 'send', kind: 'puppy' } }],
+    },
+  ]
+  await db
+    .prepare('UPDATE live_rooms SET payload=? WHERE code=?')
+    .bind(JSON.stringify({ ...legacy(r), queue }), host.code)
+    .run()
+  const pulse = {
+    type: 'pulse' as const,
+    v,
+    code: host.code,
+    token: host.token!,
+    round: 1,
+    rev: -1,
+    tick: ticks(10),
+  }
+  const press: Packet = { seq: 2, v, round: 1, cmd: { type: 'drop' } }
+  const answer = await exchange(db, { ...pulse, packets: [press] }, 'test')
+  assert.deepEqual(answer.rejected, [])
+  const read = await exchange(db, { ...pulse, packets: [] }, 'test')
+  assert.deepEqual(answer.frame, read.frame)
+  assert.equal(read.frame!.match.towers.filter((t) => t.kind === 'poop').length, 1)
+  frameSchema.parse(read.frame)
+})
+
 test('Sites · dziesięć równoległych prób dołączenia, limit, współbieżne zapisy i jedno obciążenie za zakup', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: start })
   const db = dbForTest()
@@ -284,4 +438,128 @@ test('Wyjście wykryte po zaniku sygnału nie pozwala starej karcie wznowić gry
   assert.equal(r.asleep, true)
   enter(r, 'Saba', 'Saba', now + 5)
   assert.ok(view(r, 0).saved?.available)
+})
+
+test('Jeden człowiek i siedem botów w pokoju 4 × 4. Boty nie głosują za gospodarza i nie blokują uśpienia', () => {
+  const r = room(['Figa'], 10)
+  assert.equal(send(r, 'Figa', { type: 'format', lineup: { size: 4, slots: 8 } }), null)
+  ready(r)
+  expire(r, start + 58_000, false)
+  const before = structuredClone(r.game)
+  assert.equal(r.seats.length, 1)
+  assert.equal(r.game.players.length, 8)
+  assert.equal(view(r, 0).connected.filter(Boolean).length, 8)
+  assert.ok(r.game.players.slice(1).some((p) => p.marks > 0))
+  frameSchema.parse(view(r, 0))
+  const time = start + 59_000
+  leave(r, 0, time)
+  assert.equal(r.asleep, true)
+  expire(r, time + 9_000_000, false)
+  enter(r, 'Figa', 'Nowy nick', time + 9_000_000)
+  assert.equal(view(r, 0).saved?.players, 8)
+  assert.equal(send(r, 'Figa', { type: 'restore' }, time + 9_000_000), null)
+  assert.equal(r.waiting, false)
+  assert.deepEqual(r.game, before)
+  frameSchema.parse(view(r, 0))
+  expire(r, time + 9_001_000, false)
+  assert.equal(r.game.tick, before.tick + ticks(1))
+  leave(r, 0, time + 9_001_000)
+  enter(r, 'Figa', 'X', time + 9_002_000)
+  assert.equal(send(r, 'Figa', { type: 'fresh' }, time + 9_002_000), null)
+  assert.equal(r.game.players.length, 1)
+  assert.equal(r.game.capacity, 10)
+  assert.equal(r.game.lineup.slots, 0)
+})
+test('Po zmianie gospodarza 3 × 3 × 3 zachowuje strony i boty. Rewanż odtwarza skład bez fałszywych połączeń', () => {
+  const r = room(['Figa', 'Azor', 'Luka'], 10)
+  assert.equal(send(r, 'Figa', { type: 'format', lineup: { slots: 9, size: 3 } }), null)
+  assert.equal(send(r, 'Luka', { type: 'team', player: 2, team: 0 }), null)
+  ready(r)
+  expire(r, start + 4400, false)
+  const teams = r.game.players.map((p) => p.team)
+  leave(r, 0, start + 4500)
+  assert.equal(r.game.host, 1)
+  leave(r, 1, start + 4600)
+  assert.equal(r.game.host, 2)
+  leave(r, 2, start + 4900)
+  const now = start + 1_000_000
+  enter(r, 'Luka', 'Inna', now)
+  enter(r, 'Figa', 'Figa', now)
+  assert.equal(send(r, 'Luka', { type: 'restore' }, now), null)
+  assert.equal(r.game.host, 2)
+  assert.equal(enter(r, 'Azor', 'A', now + 1000), 1)
+  assert.deepEqual(
+    view(r, 1).match.players.map((p) => p.team),
+    teams,
+  )
+  assert.equal(r.seats.length, 3)
+  frameSchema.parse(view(r, 1))
+  expire(r, now + 750_000, false)
+  assert.equal(r.game.phase, 'result')
+  for (const name of ['Figa', 'Luka', 'Azor'])
+    assert.equal(send(r, name, { type: 'rematch' }, now + 750_010), null)
+  assert.equal(r.game.players.length, 3)
+  assert.equal(r.game.host, 2)
+  assert.equal(r.seats[r.game.host].hash, 'Luka')
+  frameSchema.parse(view(r, 2))
+  for (const name of ['Figa', 'Luka', 'Azor'])
+    assert.equal(
+      send(r, name, { type: 'ready', breed: 'chi', trait: r.game.traits[1] }, now + 750_050),
+      null,
+    )
+  assert.equal(send(r, 'Luka', { type: 'start' }, now + 750_060), null)
+  assert.deepEqual(
+    r.game.players.map((p) => p.team),
+    teams,
+  )
+  assert.ok(view(r, 1).connected.every(Boolean))
+})
+
+test('Sites · ruch pozostałych graczy nie zagłodzi potwierdzenia obecności po kolizji zapisów', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: start })
+  let race: (() => Promise<void>) | undefined
+  const db = dbForTest(async () => {
+    await race?.()
+  })
+  const call = (op: SiteRequest) => exchange(db, op, 'test')
+  const host = await call({ type: 'create', v, capacity: 2, name: 'Reks' })
+  const code = host.code
+  const guest = await call({ type: 'join', code, v, name: 'Saba' })
+  const pulse = (token: string, ...packets: Packet[]) =>
+    call({ type: 'pulse', code, v, token, tick: 0, round: 1, rev: -1, packets })
+  const press: Packet = {
+    seq: 1,
+    v,
+    round: 1,
+    cmd: { type: 'ready', breed: 'chi', trait: host.frame!.match.traits[0] },
+  }
+  await pulse(host.token!, press)
+  await pulse(guest.token!, press)
+  t.mock.timers.tick(3400)
+  let seq = 1
+  // A new joystick direction lands between a heartbeat's read and its save.
+  // This is a genuine second service call against the same SQLite row.
+  race = async () => {
+    const order: Packet = { seq: ++seq, v, round: 1, cmd: { type: 'steer', direction: { x: 1, y: 0 } } }
+    assert.deepEqual((await pulse(guest.token!, order)).rejected, [])
+  }
+  const answer = await pulse(host.token!)
+  race = undefined
+  assert.equal(seq, 2)
+  assert.equal(answer.frame?.match.players[1].seq, seq)
+  t.mock.timers.tick(1100)
+  const next = await pulse(guest.token!)
+  assert.equal(next.frame?.match.players[1].seq, seq)
+  assert.deepEqual(next.frame?.connected, [true, true])
+  assert.equal(next.frame?.match.host, 0)
+  race = async () => {
+    const order: Packet = { seq: ++seq, v, round: 1, cmd: { type: 'steer', direction: { x: 0, y: -1 } } }
+    assert.deepEqual((await pulse(guest.token!, order)).rejected, [])
+  }
+  await call({ type: 'exit', code, v, token: host.token! })
+  race = undefined
+  const after = await pulse(guest.token!)
+  assert.equal(after.frame?.match.host, 1)
+  assert.deepEqual(after.frame?.connected, [false, true])
+  await assert.rejects(pulse(host.token!), /expired/)
 })

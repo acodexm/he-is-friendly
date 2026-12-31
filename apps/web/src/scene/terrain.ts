@@ -166,18 +166,17 @@ function yard(n: number) {
       else grass(g, x, z, 0.83 + r() * 0.483)
     }
   }
-  for (let y = 8; y <= 11; y++)
-    for (let x = -1; x <= 1; x++) {
-      g.box('#75b847', [x, 0.025, y], [0.979, 0.037, 0.968]).box(
-        (x + y) % 2 === 0 ? '#bce572' : '#b2dd6b',
-        [x, 0.057, y],
-        [0.903, 0.051, 0.906],
-        [0, 0, 0],
-        0.02,
-      )
-      for (const k of [-1, 1])
-        for (const j of [-1, 1]) oval(g, '#91c753', x + j * 0.354, y + k * 0.34, 0.042, 0.042, 0.086)
-    }
+  // A well-trodden garden path replaces the twelve construction pads.
+  for (let i = 0; i < 14; i++) {
+    const z = 7.27 + i * 0.327,
+      x = Math.sin(i * 0.42) * 0.092
+    strip(g, i % 2 ? '#eec78f' : '#f6d79e', x, z, 1.04 + Math.sin(i * 1.63) * 0.14, 0.349, 0.043)
+    if (i % 3 === 0) paw(g, x + (i % 2 ? 0.13 : -0.13), z, -0.23)
+  }
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 6; i++) grass(g, s * (0.78 + r() * 0.7), 7.81 + i * 0.63, 0.7)
+    blooms(g, s * 1.38, 10.48, s, s === 1 ? '#ff8e88' : '#fff4bf')
+  }
   for (let i = 0; i < 4; i++) {
     for (let j = 0; j < 4; j++)
       g.box(
@@ -369,9 +368,6 @@ function avenues(g: Sculpt) {
     strip(g, '#bfc4ac', s * 6.992, 0, 1.773, 38.526, 0.004)
     strip(g, '#ebe3bf', s * 7.841, 0, 0.078, 38.475, 0.041)
     strip(g, '#ddd7b8', s * 10.177, 0, 0.079, 38.564, 0.019)
-    car(g, s * 9.611, 6.12 * s, s === 1 ? '#e98d46' : '#e46853')
-    car(g, s * 8.371, -9.36 * s, s === 1 ? '#5ea7b0' : '#fbba44')
-    car(g, s * 9.611, -16.705 * s, '#edc463')
     strip(g, '#9cc957', 0, s * 17.331, 12.338, 3.09, -0.057)
     strip(g, '#d7c299', s * 2.604, s * 18.647, 1.014, 1.073, -0.044)
     for (const x of [-4.33, -2.419, 5.064])
@@ -453,11 +449,6 @@ function radialStreet(g: Sculpt, n: number) {
     const p = at(i, 0, 25.607, 80)
     strip(g, '#eae2ca', p.x, p.y, 0.963, 0.101, -0.071, angle(i, 80))
   }
-  const autos = ['#d37b43', '#659dac', '#c85448'].map((c) => {
-    const mesh = new Sculpt()
-    car(mesh, 0, 0, c)
-    return mesh.geo()
-  })
   const island = n <= 5 ? playground(n) : null
   for (let i = 0; i < n; i++) {
     const plant = (x: number, y: number, size: number, v: number, sector = i) => {
@@ -468,15 +459,6 @@ function radialStreet(g: Sculpt, n: number) {
     const offset = i - flatsOffset(n)
     plant(-4.623, 20.717, 1.037, 1, offset)
     plant(4.862, 21.866, 1.196, 2, offset)
-    const lane = i + 0.22
-    const auto = at(lane, 0, i % 2 ? 25.025 : 26.131, n)
-    g.part(
-      autos[i % autos.length],
-      cream,
-      [auto.x, -0.083, auto.y],
-      [1, 1, 1],
-      [0, angle(lane, n) + pi / 2, 0],
-    )
     if (island) {
       const o = at(i + 0.5, 0, n === 5 ? 13.01 : 12.481, n)
       g.part(island, cream, [o.x, 0, o.y], [1, 1, 1], [0, angle(i + 0.5, n), 0])
@@ -572,6 +554,8 @@ export function terrain(kit: Kit, scene: T.Scene, m: Match, viewer: number) {
   const gates: T.Group[] = [],
     owners: T.Mesh[] = [],
     flames: T.Mesh[] = []
+  const trees: T.Mesh[] = []
+  const traffic: Array<(t: number) => void> = []
   const obstacles: { obj: T.Mesh; pos: Point; height: number }[] = []
   function add(
     name: string,
@@ -598,6 +582,48 @@ export function terrain(kit: Kit, scene: T.Scene, m: Match, viewer: number) {
     return node
   }
   scene.add(kit.mesh('land', () => surroundings(n)))
+  function auto(paint: string) {
+    return add(
+      'auto' + paint,
+      { x: 0, y: 0 },
+      (g) => {
+        car(g, 0, 0, paint)
+        return g
+      },
+      0,
+      1,
+      0,
+      0,
+    )
+  }
+  if (n === 2) {
+    for (const s of [-1, 1]) {
+      for (const [lane, start, paint] of [
+        [9.611, 6.12, s === 1 ? '#e98d46' : '#e46853'],
+        [8.371, -9.36, s === 1 ? '#5ea7b0' : '#fbba44'],
+        [9.611, -16.705, '#edc463'],
+      ] as const) {
+        const vehicle = auto(paint)
+        const dir = lane > 9 ? s : -s
+        vehicle.rotation.y = dir > 0 ? 0 : pi
+        vehicle.position.x = s * lane
+        traffic.push((time) => {
+          vehicle.position.z = T.MathUtils.euclideanModulo(s * start - dir * time * 3.4 + 62, 124) - 62
+        })
+      }
+    }
+  } else {
+    for (let i = 0; i < n; i++) {
+      const vehicle = auto(['#d37b43', '#659dac', '#c85448'][i % 3])
+      const r = i % 2 ? 25.025 : 26.131
+      const dir = i % 2 ? 1 : -1
+      traffic.push((time) => {
+        const turn = angle(i + 0.22, n) + (dir * time * 3.4) / r
+        vehicle.position.set(r * Math.sin(turn), -0.083, r * Math.cos(turn))
+        vehicle.rotation.y = turn - (dir * pi) / 2
+      })
+    }
+  }
   const yardMesh = kit.mesh('yard', () => yard(n))
   for (let i = 0; i < n; i++) {
     const a = angle(i, n)
@@ -634,7 +660,7 @@ export function terrain(kit: Kit, scene: T.Scene, m: Match, viewer: number) {
       at(i, -0.696, 7.008, n),
       (g) => {
         g.cyl(metal, [0, 0.868, 0], 0.035, 0.035, 1.727)
-          .box(colours[i], [-0.317, 1.461, 0], [0.633, 0.391, 0.059])
+          .box(colours[m.players[i].team], [-0.317, 1.461, 0], [0.633, 0.391, 0.059])
           .cyl('#f9c254', [0, 1.763, 0], 0.057, 0.069, 0.094, [0, 0, 0], 7)
           .box(cream, [-0.071, 1.461, 0], [0.046, 0.39, 0.066])
           .cyl(cream, [-0.348, 1.409, 0], 0.087, 0.087, 0.069, [pi / 2, 0, 0], 7)
@@ -740,16 +766,18 @@ export function terrain(kit: Kit, scene: T.Scene, m: Match, viewer: number) {
         add('hydrant', where, hydrant, angle(viewer, n), 1.04, 0.93)
         break
       case 'tree':
-        add(
-          'tree' + (obj.id % 3),
-          where,
-          (g) => {
-            tree(g, 0, 0, n === 2 ? 0.872 : n >= 8 ? 0.562 : 0.71, obj.id % 3)
-            return g
-          },
-          0,
-          1,
-          n >= 8 ? 1.757 : 2.37,
+        trees.push(
+          add(
+            'tree' + (obj.id % 3),
+            where,
+            (g) => {
+              tree(g, 0, 0, n === 2 ? 0.872 : n >= 8 ? 0.562 : 0.71, obj.id % 3)
+              return g
+            },
+            0,
+            1,
+            n >= 8 ? 1.757 : 2.37,
+          ),
         )
         break
       case 'statue':
@@ -757,5 +785,14 @@ export function terrain(kit: Kit, scene: T.Scene, m: Match, viewer: number) {
         break
     }
   }
-  return { gates, owners, flames, obstacles }
+  function animate(seconds: number, still: boolean, rain: boolean) {
+    for (const drive of traffic) drive(still ? 0 : seconds)
+    for (const [i, tree] of trees.entries()) {
+      const wind = still
+        ? 0
+        : Math.sin(seconds * 1.81 + i * 0.36) + 0.4 * Math.sin(seconds * 3.16 - i * 0.95)
+      tree.rotation.z = wind * (rain ? 0.043 : 0.018)
+    }
+  }
+  return { gates, owners, flames, obstacles, animate }
 }

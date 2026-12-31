@@ -1,9 +1,10 @@
 import { packetSchema, type Match, type Side, type Reason, type Command } from '@friendly/protocol'
 import { build, manage, choose } from './economy'
-import { recruit } from './dogs'
+import { drop } from './defence'
 import { order } from './movement'
 import { skill } from './skills'
-import { newHero, rematch } from './match'
+import { newHero, rematch, launch } from './match'
+import { changeTeam, configure } from './teams'
 
 export function submit(m: Match, s: Side, raw: unknown): Reason | null {
   const parsed = packetSchema.safeParse(raw)
@@ -26,11 +27,13 @@ export function command(m: Match, s: Side, cmd: Command): Reason | null {
     p.name = cmd.name
     return null
   }
+  if (cmd.type === 'format') return configure(m, s, cmd.lineup)
+  if (cmd.type === 'team') return changeTeam(m, s, cmd.player, cmd.team)
   if (cmd.type === 'start') {
     if (m.phase !== 'select') return 'phase'
     if (s !== m.host) return 'host'
-    if (m.players.length < 2 || !m.players.every((x) => x.ready)) return 'wait'
-    m.phase = 'countdown'
+    if ((m.lineup.slots || m.players.length) < 2 || !m.players.every((x) => x.ready)) return 'wait'
+    launch(m)
     return null
   }
   if (cmd.type === 'ready') {
@@ -38,7 +41,7 @@ export function command(m: Match, s: Side, cmd: Command): Reason | null {
     if (!m.traits.includes(cmd.trait)) return 'trait'
     p.hero = newHero(s, cmd.breed, cmd.trait, m.players.length)
     p.ready = true
-    if (m.players.length === m.capacity && m.players.every((x) => x.ready)) m.phase = 'countdown'
+    if (!m.lineup.slots && m.players.length === m.capacity && m.players.every((x) => x.ready)) launch(m)
     return null
   }
   if (cmd.type === 'rematch') {
@@ -56,8 +59,8 @@ export function command(m: Match, s: Side, cmd: Command): Reason | null {
     case 'upgrade':
     case 'sell':
       return manage(m, s, cmd.id, cmd.type === 'upgrade')
-    case 'send':
-      return recruit(m, s, cmd.kind, cmd.target)
+    case 'drop':
+      return drop(m, s)
     case 'perk':
       return choose(m, s, cmd.perk)
     case 'skill':

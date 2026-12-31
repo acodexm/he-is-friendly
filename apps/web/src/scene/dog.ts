@@ -1,8 +1,7 @@
 import * as T from 'three'
-import type { Breed, Recruit } from '@friendly/protocol'
+import type { Breed } from '@friendly/protocol'
 import { Kit, Sculpt, attach, pi } from './sculpt'
 
-export type Coat = Breed | Recruit
 export const colours = [
   '#28c5f0',
   '#ff6b50',
@@ -15,21 +14,18 @@ export const colours = [
   '#fa9153',
   '#df82fb',
 ]
-const coats: Record<Coat, [string, string, string, string]> = {
+const coats: Record<Breed, [string, string, string, string]> = {
   lab: ['#f6a538', '#c16a25', '#ffe3aa', '#6a321e'],
   chi: ['#d8813d', '#ab5029', '#fff1d2', '#502b26'],
   husky: ['#627389', '#344154', '#fff9ec', '#242f46'],
-  puppy: ['#fbcb76', '#b16b43', '#fff2ce', '#734436'],
-  york: ['#826e68', '#504343', '#edab5e', '#36292a'],
-  bulldog: ['#ede1c5', '#9a5837', '#fff6e3', '#552f24'],
 }
 const ink = '#27182a'
 const white = '#fffdf1'
-export type Pose = 'idle' | 'run' | 'rest' | 'drink' | 'mark' | 'jump' | 'pose'
+export type Pose = 'idle' | 'run' | 'rest' | 'drink' | 'mark' | 'jump' | 'pose' | 'dig' | 'bark'
 export type DogRig = ReturnType<typeof dogRig>
 
-// +Z is the nose. Each pivot stays at a joint, even in the instanced crowd.
-export function dogRig(kit: Kit, breed: Coat, detail = 1, scarf = colours[0]) {
+// +Z is the nose. Each pivot stays at a joint.
+export function dogRig(kit: Kit, breed: Breed, detail = 1, scarf = colours[0]) {
   const root = new T.Group()
   const body = attach(root, new T.Group())
   const face = attach(body, new T.Group(), 0, 1.52, 0.51)
@@ -37,10 +33,8 @@ export function dogRig(kit: Kit, breed: Coat, detail = 1, scarf = colours[0]) {
   const big = detail >= 2,
     small = detail === 0,
     husky = breed === 'husky',
-    chi = breed === 'chi',
-    bully = breed === 'bulldog',
-    york = breed === 'york'
-  const width = bully ? 1.12 : chi ? 0.77 : york ? 0.84 : 1
+    chi = breed === 'chi'
+  const width = chi ? 0.77 : 1
   const base = breed + ':' + detail
   const material = big ? kit.gloss : kit.matte
   const mesh = (name: string, make: (g: Sculpt) => void, mat: T.Material = material) =>
@@ -59,8 +53,7 @@ export function dogRig(kit: Kit, breed: Coat, detail = 1, scarf = colours[0]) {
       g.orb(fur, [0, 0.82, -0.12], [0.54 * width, 0.54, chi ? 0.65 : 0.86], [-0.05, 0, 0], 0.25)
         .orb(fur, [0, 1.03, 0.28], [0.52 * width, 0.56, 0.52])
         .orb(cream, [0, 0.83, 0.495], [0.39 * width, 0.48, 0.32])
-      if (husky || york) g.orb(ear, [0, 1, -0.28], [0.51, 0.4, 0.7])
-      if (bully) g.orb(ear, [0.29, 0.91, -0.44], [0.35, 0.4, 0.4])
+      if (husky) g.orb(ear, [0, 1, -0.28], [0.51, 0.4, 0.7])
     }),
   )
   const collar = attach(
@@ -110,9 +103,8 @@ export function dogRig(kit: Kit, breed: Coat, detail = 1, scarf = colours[0]) {
           g.orb(ear, [s * 0.348, 0.32, 0.54], [0.135, 0.3, 0.135], [0.17, s * 0.15, -s * 0.77])
           g.orb(white, [0, 0.035, 0.68], [0.135, 0.455, 0.14])
         }
-        if (york || chi) g.orb(cream, [s * 0.46, -0.31, 0.27], [0.33, 0.255, 0.46])
-        if (bully && s < 0) g.orb(ear, [-0.42, 0.12, 0.43], [0.37, 0.412, 0.311], [0, -0.46, 0])
-        if (!small && (husky || york || chi)) {
+        if (chi) g.orb(cream, [s * 0.46, -0.31, 0.27], [0.33, 0.255, 0.46])
+        if (!small && (husky || chi)) {
           g.sweep(husky ? cream : fur, [
             [s * 0.83, -0.44, 0.22, 0, 0],
             [s * 0.78, -0.31, 0.24, 0.14, 0.12],
@@ -180,7 +172,7 @@ export function dogRig(kit: Kit, breed: Coat, detail = 1, scarf = colours[0]) {
     mesh('brows', (g) => {
       if (!small)
         for (const s of [-1, 1]) {
-          const c = husky || york ? white : ear
+          const c = husky ? white : ear
           g.orb(c, [s * 0.398, 0.395, 0.57], [0.134, 0.05, 0.058], [0.25, 0.25 * s, -0.22 * s])
         }
     }),
@@ -222,7 +214,7 @@ export function dogRig(kit: Kit, breed: Coat, detail = 1, scarf = colours[0]) {
   const muzzle = attach(
     face,
     mesh('muzzle', (g) => {
-      const z = bully ? 0.703 : 0.761
+      const z = 0.761
       for (const s of [-1, 1]) {
         g.orb(cream, [s * 0.184, -0.24, z], [0.299, 0.221, 0.245], [0.07, s * 0.16, s * 0.03])
         if (big) {
@@ -261,7 +253,7 @@ export function dogRig(kit: Kit, breed: Coat, detail = 1, scarf = colours[0]) {
     }),
   )
   const ears = [-1, 1].map((s) => {
-    const upright = husky || chi || york
+    const upright = husky || chi
     const shape = attach(
       face,
       mesh('ear' + s, (g) => {
@@ -369,7 +361,9 @@ export function animateDog(d: DogRig, t: number, pose: Pose, attack = 0, still =
   const rest = pose === 'rest',
     drink = pose === 'drink',
     mark = pose === 'mark',
-    show = pose === 'pose'
+    show = pose === 'pose',
+    digging = pose === 'dig',
+    barking = pose === 'bark'
   d.body.position.y = rest ? -0.28 : run ? 0.055 + Math.abs(stride) * 0.115 : wave * 0.016
   d.body.rotation.x = rest ? -0.06 : run ? -0.07 * Math.cos(13 * t) : 0
   d.face.position.y = rest ? 1.28 : drink ? 1.06 : (show ? 1.685 : 1.55) + wave * 0.015 + attack * 0.08
@@ -379,9 +373,18 @@ export function animateDog(d: DogRig, t: number, pose: Pose, attack = 0, still =
     mark ? 0.68 : Math.sin(1.7 * t) * (show ? 0.135 : 0.04),
     rest ? 0.25 : show ? 0.049 + 0.05 * Math.sin(t * 1.98) : 0.04 * wave,
   )
+  if (digging) {
+    d.body.rotation.x = 0.16
+    d.face.rotation.x = 0.62 + Math.sin(17 * t) * 0.12
+    d.face.position.y = 1.05 + 0.07 * Math.sin(t * 17)
+  }
+  if (barking) {
+    d.face.rotation.x = -0.44 - Math.sin(t * 14) * 0.16
+    d.face.position.y += Math.abs(Math.sin(t * 7)) * 0.13
+  }
   d.tongue.position.y = -0.626 - 0.021 * Math.sin(t * 8)
   d.tongue.scale.y = rest ? 0.3 : 1 + Math.sin(t * 8) * 0.075
-  d.lower.position.y = -attack * 0.075
+  d.lower.position.y = barking ? -0.14 * Math.abs(Math.sin(7 * t)) : -attack * 0.075
   d.eyes.scale.y = rest ? 0.03 : Math.max(0.055, Math.min(1, Math.abs(((t + 1.23) % 4.7) - 2.28) * 11))
   d.tail.rotation.set(
     0.15 + wave * 0.082,
@@ -392,9 +395,10 @@ export function animateDog(d: DogRig, t: number, pose: Pose, attack = 0, still =
     const leg = d.legs[i],
       pair = i === 0 || i === 3 ? 1 : -1
     leg.rotation.x = rest ? (i < 2 ? 0.92 : -0.95) : stride * pair * 0.71 + (show && i === 2 ? -0.45 : 0)
+    if (digging && i >= 2) leg.rotation.x = -0.57 + 0.81 * pair * Math.sin(t * 17)
     leg.rotation.z = mark && i === 0 ? -1.35 : 0
   }
-  const floppy = d.breed === 'lab' || d.breed === 'puppy' || d.breed === 'bulldog'
+  const floppy = d.breed === 'lab'
   for (let i = 0; i < 2; i++) {
     d.ears[i].rotation.z =
       (i * 2 - 1) *

@@ -3,143 +3,143 @@ import assert from 'node:assert/strict'
 import {
   B,
   advance,
+  at,
   command,
-  createMatch,
+  damage,
+  gainXp,
   gate,
-  gardenRoute,
+  lampFor,
   local,
-  spawn,
+  payInfo,
+  pos,
   step,
   submit,
   ticks,
-  at,
-  dist,
-  chair,
-  parkRoute,
-  damage,
 } from '@friendly/sim'
-import { matchSchema, VERSION, SIDES, type Match } from '@friendly/protocol'
-export function started(seed = 8) {
-  const m = createMatch(seed)
-  for (const s of SIDES)
-    assert.equal(command(m, s, { type: 'ready', breed: 'lab', trait: m.traits[0] }), null)
-  return advance(m, ticks(B.countdown))
-}
-test('Stan początkowy, pełna deterministyczność i lustrzane drogi', () => {
-  const replay = () => {
-    const m = started(57)
-    matchSchema.parse(m)
-    assert.equal(m.phase, 'prep')
-    for (const s of SIDES) command(m, s, { type: 'build', at: at(s, 0, 9), kind: 'water' })
+import { matchSchema, VERSION, SIDES } from '@friendly/protocol'
+import { complete, game, play } from './fixtures/match'
+
+test('Od otwarcia parku do remisu nie pojawiają się żadne dodatkowe psy. Powtórka jest identyczna', () => {
+  function replay() {
+    const m = game(2, 57)
+    assert.equal(m.tick, 0)
+    assert.equal(m.phase, 'game')
+    for (const s of SIDES) {
+      play(m, s, { type: 'build', at: at(s, 0, 9), kind: 'water' })
+      play(m, s, { type: 'move', to: gate(s) })
+      assert.equal(lampFor(m, s).owner, s)
+    }
     assert.deepEqual(
-      gardenRoute(m, 0),
-      gardenRoute(m, 1)!.map((p) => local(1, p)),
+      m.players[0].hero.path,
+      m.players[1].hero.path.map((p) => local(1, p)),
     )
-    assert.deepEqual(
-      parkRoute(0, gate(1)),
-      parkRoute(1, gate(0)).map((p) => local(1, p)),
-    )
-    advance(m, ticks(31))
-    for (const s of SIDES) command(m, s, { type: 'send', kind: 'puppy' })
-    advance(m, ticks(B.limit))
+    for (let i = 0; i < ticks(B.limit); i++) {
+      step(m)
+      assert.equal('dogs' in m, false)
+      assert.equal(m.players.length, 2)
+    }
     assert.equal(m.phase, 'result')
-    assert.equal(m.result!.winner, null)
+    assert.deepEqual(m.result, { winner: null, reason: 'time' })
+    for (const p of m.players) {
+      assert.equal(p.patience, 100)
+      assert.equal(p.hero.hp, p.hero.maxHp)
+    }
     return matchSchema.parse(m)
   }
   assert.deepEqual(replay(), replay())
 })
-test('Dokładna ekonomia z przykładu w specyfikacji i brak podwójnego zakupu', () => {
-  const m = started(),
+
+test('Serwer odrzuca zlecenia z dawnej wersji, fałszywe współrzędne, podwójny zakup i cudzą rundę', () => {
+  const m = game(),
     p = m.players[0]
-  assert.equal(command(m, 0, { type: 'build', at: at(0, 1, 10), kind: 'water' }), null)
-  assert.equal(p.coins, 120)
-  assert.equal(command(m, 0, { type: 'send', kind: 'puppy' }), 'closed')
-  advance(m, ticks(30))
-  assert.equal(command(m, 0, { type: 'interact', target: 0 }), null)
-  advance(m, ticks(1))
-  const packet = { v: VERSION, round: 1, seq: 1, cmd: { type: 'send', kind: 'puppy' } }
+  const header = { v: VERSION, round: 1, seq: 1 }
+  for (const cmd of [
+    { type: 'send', kind: 'puppy' },
+    { type: 'drop', at: gate(0) },
+    { type: 'steer', direction: pos(NaN, 1) },
+    { type: 'move', to: pos(17, 0) },
+  ]) {
+    assert.equal(submit(m, 0, { ...header, cmd }), 'malformed')
+  }
+  const packet = { ...header, cmd: { type: 'build', at: at(0, 1.12, 10.22), kind: 'water' } }
+  assert.equal(submit(m, 0, { ...packet, v: 3 }), 'malformed')
+  assert.equal(submit(m, 0, { ...packet, round: 2 }), 'round')
+  assert.equal(p.seq, 0)
   assert.equal(submit(m, 0, packet), null)
-  assert.equal(p.coins, 100)
   assert.equal(submit(m, 0, packet), 'duplicate')
-  advance(m, ticks(9))
-  assert.equal(m.tick, ticks(40))
-  assert.equal(m.places[0].owner, 0)
-  assert.equal(p.coins, 129)
+  assert.equal(p.coins, 120)
+  advance(m, ticks(10) - 1)
+  assert.equal(p.coins, 120)
+  step(m)
+  assert.equal(p.coins, 138)
+  assert.equal(m.towers.length, 1)
+  assert.deepEqual(m.towers[0].pos, packet.cmd.at)
 })
-test('Przerwane oznaczanie nie kosztuje, uszkodzenie kasuje akcję, odbity hydrant daje dochód tylko rywalowi', () => {
-  const m = started()
-  advance(m, ticks(30))
-  const [a, b] = m.players
-  const hydrant = m.places.find((o) => o.kind === 'hydrant')!
-  a.hero.pos = { ...hydrant.pos }
-  const mark = { type: 'interact', target: hydrant.id } as const
-  assert.equal(command(m, 0, mark), null)
+
+test('Własny ruch przerywa znakowanie za darmo, pojedynczy cios nie zeruje paska, dochód dostaje aktualny właściciel', () => {
+  const m = game(),
+    [a, b] = m.players
+  const fire = m.places.find((o) => o.kind === 'hydrant')!
+  a.hero.pos = { ...fire.pos }
+  const mark = { type: 'interact', target: fire.id } as const
+  play(m, 0, mark)
   advance(m, 20)
-  damage(m, a.hero, 10, 1)
+  damage(m, a.hero, 10, 1, true)
+  assert.equal(a.hero.focus, 20)
+  play(m, 0, { type: 'move', to: gate(0) })
   assert.equal(a.hero.focus, 0)
   assert.equal(a.hero.bladder, 100)
-  command(m, 0, mark)
-  advance(m, 20)
-  command(m, 0, { type: 'move', to: gate(0) })
-  assert.equal(a.hero.focus, 0)
-  assert.equal(a.hero.bladder, 100)
-  command(m, 0, mark)
-  advance(m, 40)
-  assert.equal(hydrant.owner, 0)
-  assert.equal(a.hero.bladder, 75)
-  a.hero.pos = gate(0)
-  b.hero.pos = { ...hydrant.pos }
+  play(m, 0, mark)
+  advance(m, ticks(B.mark.time) - 1)
+  assert.equal(fire.owner, null)
+  step(m)
+  assert.equal(fire.owner, 0)
+  assert.equal(a.hero.bladder, 80)
+  assert.equal(a.xp, 35)
+  assert.equal(command(m, 0, mark), 'mine')
+  assert.equal(payInfo(m, 0).total, 23)
+  b.hero.pos = { ...fire.pos }
   b.hero.bladder = 0
   assert.equal(command(m, 1, mark), 'empty')
-  b.hero.bladder = 25
-  assert.equal(command(m, 1, mark), null)
-  advance(m, 120)
-  assert.equal(hydrant.owner, 1)
-  assert.equal(a.coins, 225)
-  assert.equal(b.coins, 230)
+  b.hero.bladder = 20
+  complete(m, 1, mark)
+  assert.equal(fire.owner, 1)
+  assert.equal(payInfo(m, 0).total, 18)
+  assert.equal(payInfo(m, 1).total, 23)
+  complete(m, 0, mark)
+  assert.equal(a.xp, 35)
+  advance(m, ticks(30))
+  complete(m, 1, mark)
+  assert.equal(b.xp, 70)
 })
-test('Odrzucenie budowy zachowuje saldo, a zmiana trasy nie więzi rekruta', () => {
-  const m = started()
-  const p = m.players[0]
-  const build = (x: number, y: number) => command(m, 0, { type: 'build', kind: 'water', at: { x, y } })
-  p.coins = 1000
-  const d = spawn(m, 0, 'bulldog')
-  assert.equal(build(0, 8), 'blocked')
-  assert.equal(build(1, 8), null)
-  assert.equal(build(1, 8), 'occupied')
-  assert.equal(p.coins, 920)
-  d.pos = { x: -1, y: 8 }
-  assert.equal(build(-1, 8), 'dog')
-  assert.equal(build(-1, 9), null)
-  assert.equal(build(0, 8), 'blocked')
-  assert.equal(build(0, 10), null)
-  const path = gardenRoute(m, 0, d.pos)!
-  assert.ok(path.length > 0 && dist(path.at(-1)!, chair(0)) === 0)
-  advance(m, ticks(50))
-  assert.ok(!m.dogs.includes(d))
+
+test('Woda w misce i przy fontannie odnawia cały zapas. Picie nie przerywa się od trafienia', () => {
+  const m = game(),
+    h = m.players[0].hero
+  h.bladder = 0
+  play(m, 0, { type: 'interact', target: 'bowl' })
+  advance(m, ticks(1))
+  assert.ok(h.focus > 0)
+  damage(m, h, 5, 1, true)
+  advance(m, ticks(1))
+  assert.equal(h.bladder, h.bladderMax)
+  h.bladder = 0
+  complete(m, 0, { type: 'interact', target: 'fountain' })
+  assert.equal(h.bladder, h.bladderMax)
+  assert.equal(command(m, 0, { type: 'interact', target: 'fountain', fountainSide: 2 }), 'target')
 })
-test('Nie można odciąć bocznej kieszeni, nawet gdy droga od bramy nadal istnieje', () => {
-  const m = started()
-  const d = spawn(m, 0, 'puppy')
-  d.pos = { x: -1, y: 8 }
-  assert.equal(command(m, 0, { type: 'build', kind: 'water', at: { x: -1, y: 9 } }), null)
-  // Move the dog one row further in, then close the sides of that pocket.
-  d.pos = { x: -1, y: 10 }
-  m.players[0].coins = 1000
-  assert.equal(command(m, 0, { type: 'build', kind: 'water', at: { x: -1, y: 11 } }), null)
-  assert.ok(gardenRoute(m, 0, gate(0), { x: 0, y: 10 }))
-  assert.equal(command(m, 0, { type: 'build', kind: 'water', at: { x: 0, y: 10 } }), 'trapped')
-  assert.equal(m.players[0].coins, 920)
-})
-test('Bot rozgrywa cały mecz. Obie strony zaczynają rewanż z czystym stanem.', () => {
-  const m: Match = createMatch(41, ['Reks', 'Bot'], [false, true])
-  const ready = { type: 'ready', breed: 'lab', trait: m.traits[0] } as const
-  assert.equal(command(m, 0, ready), null)
-  for (let i = 0; i < ticks(724) && !m.result; i++) step(m)
-  assert.equal(m.result?.winner, 1)
-  assert.ok(m.players[1].raids > 0)
-  const oldSeed = m.seed
-  assert.equal(command(m, 0, { type: 'rematch' }), null)
-  assert.notEqual(m.seed, oldSeed)
-  assert.deepEqual(m, createMatch(m.seed, ['Reks', 'Bot'], [false, true], 2))
+
+test('Wszystkie dłuższe akcje przyspieszają wraz z poziomem do bezpiecznego minimum', () => {
+  const m = game()
+  const durations: number[] = []
+  for (let i = 1; i <= B.xp.max; i++) {
+    if (i > 1) gainXp(m, 0, 100)
+    const start = m.tick
+    complete(m, 0, { type: 'recall' })
+    durations.push(m.tick - start)
+  }
+  assert.equal(durations[0], ticks(B.combat.recall))
+  assert.ok(durations[1] < durations[0])
+  assert.equal(durations.at(-1), ticks(0.65 * B.combat.recall))
+  assert.ok(durations.every((d, i) => !i || d <= durations[i - 1]))
 })

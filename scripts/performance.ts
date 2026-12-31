@@ -15,9 +15,10 @@ const content = (
     format: 'iife',
     target: 'es2022',
     minify: true,
+    define: { 'import.meta.env': '{}' },
   })
 ).outputFiles[0].text
-const dir = seconds >= 60 ? 'docs/artifacts' : '.temp'
+const dir = seconds >= 60 ? 'docs/artifacts/v4' : '.temp'
 mkdirSync(dir, { recursive: true })
 const hardware = {
   cpu: cpus()[0].model,
@@ -51,7 +52,7 @@ for (const name of engines.length ? engines : ['chromium', 'webkit']) {
       seconds,
     )
     if (errors.length) throw Error(errors[0])
-    if (Number(result.minTowers) < 24 || Number(result.minActive) < 60 || Number(result.minNeutral) < 12)
+    if (Number(result.minTowers) !== 30 || Number(result.minActive) !== 10)
       throw Error('Niepełna scena kontrolna')
     const record = { hardware, engine: name, version: browser.version(), ...result }
     console.log(JSON.stringify(record))

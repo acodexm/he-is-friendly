@@ -30,7 +30,7 @@ export function payInfo(m: Match, s: Side) {
     if (a.kind === 'hydrant' && has(p, 'plumber')) territory.hydrant += B.perks.plumber
   }
   const bonus = Object.values(territory).reduce((a, b) => a + b, 0)
-  return { base, recruits: p.income, territory, bonus, total: base + p.income + bonus }
+  return { base, territory, bonus, total: base + bonus }
 }
 export const nextPayout = (m: Match) =>
   Math.max(ticks(B.open), Math.floor(m.tick / ticks(B.payout)) * ticks(B.payout)) + ticks(B.payout)
@@ -63,16 +63,15 @@ export function build(m: Match, s: Side, input: Point, kind: Defence): Reason | 
     up: false,
     readyAt: 0,
     off: 0,
-    uses: kind === 'poop' ? B.towers.poop.base : 1,
+    uses: 1,
   })
-  if (kind === 'water') p.sprinklers++
-  if (kind !== 'poop') replan(m, s)
+  replan(m)
   fx(m, 'build', at, at, s)
   return null
 }
 export function manage(m: Match, s: Side, id: number, upgrade: boolean): Reason | null {
   const t = m.towers.find((t) => t.id === id)
-  if (!t || t.side !== s) return 'notYours'
+  if (!t || t.side !== s || t.kind === 'poop') return 'notYours'
   const p = m.players[s]
   if (upgrade) {
     if (t.up) return 'max'
@@ -81,12 +80,11 @@ export function manage(m: Match, s: Side, id: number, upgrade: boolean): Reason 
     p.coins -= cost
     t.up = true
     t.spent += cost
-    if (t.kind === 'poop') t.uses = B.towers.poop.up
     fx(m, 'build', t.pos, t.pos, s)
   } else {
     p.coins += refund(p, t)
     m.towers.splice(m.towers.indexOf(t), 1)
-    if (t.kind !== 'poop') replan(m, s)
+    replan(m)
   }
   return null
 }

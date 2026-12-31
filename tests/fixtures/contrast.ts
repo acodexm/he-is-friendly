@@ -1,23 +1,20 @@
 // Render a controlled ownership example with the same renderer and geometry.
 import { VERSION, type Frame } from '@friendly/protocol'
-import { at, build, createMatch, manage, ticks } from '@friendly/sim'
+import { at, build, createMatch, drop, manage, ticks } from '@friendly/sim'
 import { View } from '../../apps/web/src/scene/view'
 
 const match = createMatch(442)
 match.phase = 'game'
 match.tick = ticks(125)
 for (const [side, p] of match.players.entries()) {
+  p.hero.pos = at(side, -1.6, 8.6)
+  drop(match, side)
   p.hero.pos = at(side, 2.4, 4.7)
   p.hero.facing = side * Math.PI + 0.12
-  for (const [x, kind] of [
-    [-1, 'poop'],
-    [1, 'water'],
-  ] as const) {
-    const reason = build(match, side, at(side, x, 8), kind)
-    if (reason) throw Error(reason)
-  }
+  const reason = build(match, side, at(side, 1.6, 8.6), 'water')
+  if (reason) throw Error(reason)
 }
-const error = manage(match, 0, match.towers[0].id, true)
+const error = manage(match, 0, match.towers[1].id, true)
 if (error) throw Error(error)
 for (const place of match.places)
   if (place.kind !== 'statue')

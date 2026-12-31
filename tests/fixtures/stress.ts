@@ -1,50 +1,53 @@
-import { RECRUITS, VERSION, type Frame, type Tower } from '@friendly/protocol'
-import { at, build, createMatch, gate, moveAlong, spawn, step, ticks } from '@friendly/sim'
+import { BREEDS, VERSION, type Frame } from '@friendly/protocol'
+import { at, advance, command, createMatch, gate, step, ticks } from '@friendly/sim'
 import { View } from '../../apps/web/src/scene/view'
 
 function fixture() {
-  const match = createMatch(442)
-  match.phase = 'game'
-  match.tick = ticks(480)
+  const n = 10
+  const match = createMatch(
+    442,
+    Array.from({ length: n }, (_, i) => 'Pies ' + (i + 1)),
+  )
+  for (const s of match.players.keys()) {
+    const error = command(match, s, { type: 'ready', breed: BREEDS[s % 3], trait: match.traits[0] })
+    if (error) throw Error(error)
+  }
+  advance(match, ticks(3))
   const frame: Frame = {
     v: VERSION,
     side: 0,
-    connected: [true, true],
-    departed: [false, false],
+    connected: Array(n).fill(true),
+    departed: Array(n).fill(false),
     match,
     rev: 0,
     saved: null,
     waiting: false,
   }
   const types = ['ball', 'water', 'granny', 'cat'] as const
-  const consumable: Tower[] = []
-  for (const s of [0, 1]) {
-    match.players[s].coins = 2000
-    match.players[s].hero.pos = gate(s)
-    for (const x of [-1, 0, 1])
-      for (let y = 8; y <= 11; y++) {
-        const error = build(match, s, at(s, x, y), x === 0 ? 'poop' : types[(y + (x === 1 ? 1 : 0)) % 4])
+  for (const [s, p] of match.players.entries()) {
+    p.coins = 600
+    for (const [i, [x, y]] of [
+      [-1.42, 8.5],
+      [1.5, 10.3],
+      [-0.5, 11],
+    ].entries()) {
+      const error = command(match, s, { type: 'build', kind: types[(s + i) % 4], at: at(s, x, y, n) })
+      if (error) throw Error(error)
+    }
+    p.hero.pos = gate(s, n)
+    command(match, s, { type: 'drop' })
+  }
+  // Real movement and cooldowns, no replacement of the rendered objects.
+  // Cross through the park in alternating directions in groups of ten.
+  function update() {
+    if (match.tick % ticks(4) === 0) {
+      const offset = match.tick / ticks(4)
+      for (const s of match.players.keys()) {
+        const error = command(match, s, { type: 'move', to: at(s + offset * 4, 0, 6.8, n) })
         if (error) throw Error(error)
       }
-    for (let i = 0; i < 30; i++) {
-      const dog = spawn(match, s, RECRUITS[i % 5], false, 1 - s)
-      dog.pos = moveAlong(dog.pos, dog.path, i * 0.466)
     }
-    for (let i = 0; i < 6; i++) spawn(match, s, i < 2 ? 'puppy' : 'york')
-  }
-  for (const t of match.towers) if (t.kind === 'poop') consumable.push(structuredClone(t))
-  // Controlled stress scene. Run real simulation steps, replenishing consumed
-  // traps, attackers and neutrals so load cannot drop as the defence wins.
-  function update() {
-    for (const p of match.players) p.patience = 100
     step(match)
-    for (const t of consumable) if (!match.towers.some((x) => x.id === t.id)) match.towers.push({ ...t })
-    for (const s of [0, 1]) {
-      const group = match.dogs.filter((d) => d.defender === s)
-      const count = group.filter((d) => !d.neutral).length
-      for (let i = count; i < 30; i++) spawn(match, s, RECRUITS[match.nextId % 5], false, 1 - s)
-      for (let i = group.length - count; i < 6; i++) spawn(match, s, i < 2 ? 'puppy' : 'york')
-    }
   }
   return { frame, update }
 }
@@ -55,7 +58,7 @@ export async function measure(seconds: number) {
   view.show(frame, {})
   const board = view.board!
   board.map.centre({ x: 0, y: 0 }, false)
-  board.map.scale = Math.min((innerWidth - 14) / 13, (innerHeight - 65) / (29 * board.map.ratio))
+  board.map.scale = Math.min((innerWidth - 14) / 29, (innerHeight - 65) / (29 * board.map.ratio))
   board.map.update()
   const gl = view.renderer.getContext(),
     info = gl.getExtension('WEBGL_debug_renderer_info')
@@ -67,7 +70,7 @@ export async function measure(seconds: number) {
   let last = 0,
     clock = epoch - 2400,
     minActive = Infinity,
-    minNeutral = Infinity,
+    maxTraps = 0,
     minTowers = Infinity,
     steps = 0
   const draw = board.draw.bind(board)
@@ -84,9 +87,12 @@ export async function measure(seconds: number) {
         draw(renderer, overlay, ms, reduced)
         if (now < epoch) return
         if (last) times.push(now - last)
-        minNeutral = Math.min(minNeutral, frame.match.dogs.filter((d) => d.neutral).length)
-        minActive = Math.min(minActive, frame.match.dogs.filter((d) => !d.neutral).length)
-        minTowers = Math.min(minTowers, frame.match.towers.length)
+        maxTraps = Math.max(maxTraps, frame.match.towers.filter((t) => t.kind === 'poop').length)
+        minActive = Math.min(
+          minActive,
+          frame.match.players.filter((p) => p.outAt === null && p.hero.hp > 0).length,
+        )
+        minTowers = Math.min(minTowers, frame.match.towers.filter((t) => t.kind !== 'poop').length)
         triangles.push(renderer.info.render.triangles)
         calls.push(renderer.info.render.calls)
         last = now
@@ -108,7 +114,7 @@ export async function measure(seconds: number) {
     dprStart: initial,
     dprEnd: round(dpr),
     minActive,
-    minNeutral,
+    maxTraps,
     minTowers,
     steps,
     frames: times.length,

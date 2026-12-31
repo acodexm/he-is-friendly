@@ -15,8 +15,8 @@ import {
 
 const baseURL = process.argv[2]
 if (!baseURL || !/^https?:\/\//.test(baseURL)) throw Error('Podaj adres własnej gry.')
-const stem = 'docs/artifacts/' + (baseURL.startsWith('https://') ? 'sites' : 'local') + '-10-ui'
-mkdirSync('docs/artifacts', { recursive: true })
+const stem = 'docs/artifacts/v4/' + (baseURL.startsWith('https://') ? 'sites' : 'local') + '-10-ui'
+mkdirSync('docs/artifacts/v4', { recursive: true })
 const names = ['Figa', 'Bąbel', 'Burek', 'Reks', 'Kropka', 'Uszko', 'Łatka', 'Fuks', 'Biszkopt', 'Pusia']
 const browser = await chromium.launch({ channel: process.env.GAME_CHROME ? 'chrome' : 'chromium' })
 const pages: Page[] = []
@@ -76,19 +76,23 @@ try {
   await everyone(async (p) => {
     await ensureLayout(p)
     await sprinkler(p)
-    await tap(p, 'Atak')
-    await ensureLayout(p)
-    expect(await p.getByLabel('Cel ataku').locator('option').count()).toBe(9)
-    await tap(p, 'Zamknij panel')
+    await tap(p, 'Zrób kupę')
+    await expect(p.locator('.poop .cool-cover')).toBeVisible()
+    await tap(p, 'Wyniki graczy')
+    await expect(p.locator('button.person')).toHaveCount(10)
+    await tap(p, 'Zamknij')
   })
-  await tap(pages[1], 'Wyniki graczy')
-  const rows = pages[1].locator('button.person')
-  await expect(rows).toHaveCount(10)
-  await rows.last().tap()
-  await tap(pages[1], 'Atak')
-  await expect(pages[1].getByLabel('Cel ataku')).toHaveValue('9')
-  await tap(pages[1], 'Zamknij panel')
-  await tap(pages[1], 'Centruj na psie')
+  await everyone(async (p, i) => {
+    await tap(p, 'Wyniki graczy')
+    await p
+      .locator('button.person')
+      .filter({ hasText: names[(i + 1) % 10] })
+      .tap()
+    await expect(p.locator('.patience.right .patient-name')).toContainText(names[(i + 1) % 10])
+    await tap(p, 'Centruj na psie')
+    await tap(p, 'Oznacz')
+    await expect(button(p, 'Latarnia')).toBeVisible({ timeout: 14000 })
+  })
   await owner.setViewportSize({ width: 1366, height: 768 })
   await delay(400)
   await owner.mouse.move(683, 380)
@@ -100,23 +104,26 @@ try {
   await delay(550)
   await owner.screenshot({ path: stem + '-mapa.png' })
   await pages[2].screenshot({ path: stem + '-telefon.png' })
-  stage = 'wybór rywala i najazd'
-  await expect.poll(() => tick(owner), { timeout: 38000 }).toBeGreaterThanOrEqual(31)
+  stage = 'przejęcie latarni i wizyta'
+  await everyone(async (p) => tap(p, 'Latarnia'))
   await everyone(async (p, i) => {
-    await tap(p, 'Atak')
-    const select = p.getByLabel('Cel ataku')
-    await select.selectOption(String((i + 1) % 10))
-    const coins = p.getByTestId('coins')
-    const before = Number(await coins.innerText())
-    await p.locator('.recruits .item').first().tap()
-    await expect(coins).toHaveText(String(before - 20), { timeout: 5500 })
-    await tap(p, 'Zamknij panel')
+    await expect(button(p, 'Psikus')).toBeVisible({ timeout: 13000 })
+    await tap(p, 'Psikus')
+    await expect(p.getByLabel('Ogród rywala')).toHaveValue(String((i + 1) % 10))
+    await expect(p.getByLabel('Ogród rywala').locator('option')).toHaveCount(9)
+  })
+  await everyone(async (p) => p.locator('.prank-list button').filter({ hasText: 'Obszczekaj' }).tap())
+  await delay(2400)
+  await owner.screenshot({ path: stem + '-wizyta.png' })
+  await everyone(async (p) => {
+    await expect(p.locator('.patience:not(.right) .patience-track')).toHaveText('86', { timeout: 11000 })
+    await expect(p.locator('.patience.right .patience-track')).toHaveText('86', { timeout: 6000 })
+    await expect(p.locator('.portrait b')).toHaveText('2')
   })
   const times = await Promise.all(pages.map(tick))
   expect(Math.max(...times) - Math.min(...times)).toBeLessThanOrEqual(1)
   await delay(1550)
-  await owner.screenshot({ path: stem + '-najazd.png' })
-  console.log('Dziesięć zraszaczy, dziesięć ataków, zegary', times)
+  console.log('Dziesięć zraszaczy, dziesięć osobistych psikusów, zegary', times)
   stage = 'zmiana gospodarza'
   await exitMatch(owner)
   await hostCheck(pages[1])
@@ -137,6 +144,7 @@ try {
     await expect(p.locator('.connection')).toHaveCount(0, { timeout: 15000 })
     const t = await tick(p)
     expect(t).toBeGreaterThanOrEqual(Math.min(...times))
+    await expect(p.locator('.patience:not(.right) .patience-track')).toHaveText('86')
     expect(p.url()).toBe(invite)
   })
   await hostCheck(returning)
@@ -146,7 +154,8 @@ try {
     sessions: 10,
     rejectedEleventh: true,
     defences: 10,
-    attacks: 10,
+    marks: 20,
+    pranks: 10,
     clocks: times,
     transfer: true,
     resumed: pages.length,

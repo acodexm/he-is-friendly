@@ -1,0 +1,422 @@
+.game-format,
+.game-types,
+.game-types button,
+.squad-heading,
+.squad-member,
+.squad-title,
+.bot-count,
+.team-totals,
+.team-totals > span,
+.game-format b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.game-format {
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 11px;
+  margin-bottom: 13px;
+  font-size: 16px;
+  line-height: 1.12;
+  font-weight: 950;
+  border-radius: 14px;
+  background: #e2f5e1;
+  border: 2px solid var(--ink);
+  text-align: left;
+}
+.game-format b {
+  color: #155940;
+  font-size: 14px;
+  margin-left: auto;
+}
+.game-format > svg,
+.squad-member > svg {
+  flex: none;
+}
+.format-panel {
+  width: min(100%, 464px);
+}
+.lineup-options {
+  display: grid;
+  gap: 14px;
+}
+.lineup-options p {
+  font-size: 14px;
+  line-height: 1.27;
+}
+.lineup-options p + p {
+  margin: 0;
+}
+.game-types {
+  gap: 4px;
+  background: #ece5d1;
+  padding: 4px;
+  border-radius: 16px;
+}
+.game-types button {
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 1000;
+  letter-spacing: -0.03em;
+  min-height: 48px;
+  line-height: 1.06;
+  border: 2px solid transparent;
+  border-radius: 13px;
+  flex: 1;
+}
+.game-types button:first-child {
+  flex: 1.42;
+}
+.game-types button[aria-pressed='true'] {
+  background: white;
+  border-color: var(--ink);
+  box-shadow: 0 2px var(--ink);
+}
+.formation-grid,
+.bot-values {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.bot-values {
+  margin-top: 7px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+.formation-grid button,
+.bot-values button {
+  font-size: 17px;
+  line-height: 1.08;
+  font-weight: 1000;
+  background: #fffef8;
+  border-radius: 12px;
+  border: 2px solid #d6cfbd;
+  min-height: 48px;
+}
+.formation-grid button.many-teams {
+  grid-column: span 2;
+}
+.formation-grid button[aria-pressed='true'],
+.bot-values button[aria-pressed='true'] {
+  background: #ffdf4d;
+  border-color: var(--ink);
+  box-shadow: 0 2px var(--ink);
+}
+.rosters {
+  display: grid;
+  gap: 8px;
+}
+.panel-cta {
+  padding: 8px 18px 17px;
+  flex-shrink: 0;
+  box-shadow: 0 -4px 10px #28324f0a;
+}
+.panel:has(.panel-cta) .panel-body {
+  padding-bottom: 10px;
+}
+.panel-cta .dialog-actions {
+  margin: 0;
+}
+@media (min-aspect-ratio: 11/10) and (max-height: 550px) {
+  .panel.player-list {
+    width: min(100%, 720px);
+  }
+  .player-list .panel-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+  }
+  .player-list .panel-body > p {
+    grid-column: 1 / -1;
+  }
+  .player-list .squad-title {
+    font-size: 14px;
+  }
+}
+@media (max-height: 550px) and (min-aspect-ratio: 11/10) {
+  .selection .panel-body {
+    padding-block: 6px 2px;
+  }
+  .selection .skill-link {
+    margin: 0;
+  }
+  .format-panel {
+    width: min(100%, 732px);
+  }
+  .lineup-options {
+    grid-template-columns: 1fr 1fr;
+    gap: 7px 16px;
+  }
+  .lineup-options .game-types,
+  .formation-grid,
+  .bot-picker,
+  .bot-count {
+    grid-column: 1;
+  }
+  .rosters {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-content: start;
+    gap: 6px;
+  }
+  .squad {
+    padding: 3px 8px 4px;
+    position: relative;
+  }
+  .squad-heading {
+    min-height: 26px;
+  }
+  .squad-heading button {
+    position: absolute;
+    right: 5px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .squad:not(.mine) .squad-member {
+    margin-right: 78px;
+  }
+  .squad-member {
+    font-size: 14px;
+    padding-block: 2px;
+  }
+  .squad-title {
+    min-height: 32px;
+  }
+  .lineup-options:has(.rosters) p {
+    grid-column: 1;
+  }
+  .panel-cta {
+    padding-block: 5px 10px;
+  }
+  .panel-cta button.enamel {
+    min-height: 48px;
+  }
+}
+@media (max-width: 350px) {
+  .game-format {
+    font-size: 13px;
+  }
+  .game-types button svg {
+    display: none;
+  }
+  .squad-heading {
+    gap: 4px;
+  }
+  .squad-heading b {
+    font-size: 15px;
+  }
+}
+.squad {
+  border-radius: 14px;
+  padding: 6px 11px 9px;
+  background: #f0eadb;
+  border-left: 7px solid;
+}
+.squad.mine {
+  box-shadow: inset 0 0 0 2px var(--ink);
+  background: #fffefa;
+}
+.squad-heading {
+  min-height: 36px;
+}
+.squad-heading b {
+  font-weight: 1000;
+  font-size: 17px;
+}
+.squad-heading span:last-child,
+.squad-heading button {
+  margin-left: auto;
+  font-weight: 950;
+  font-size: 14px;
+}
+.squad-heading button {
+  min-height: 48px;
+  border: 2px solid var(--ink);
+  padding: 4px 11px;
+  border-radius: 12px;
+  background: #beedff;
+}
+.squad-member {
+  font-size: 15px;
+  line-height: 1.15;
+  padding: 3px 1px;
+  overflow-wrap: anywhere;
+}
+.squad-member.cpu {
+  font-weight: 780;
+  color: #44546a;
+}
+.squad-member select,
+.bot-count select {
+  max-width: 52%;
+  font-size: 16px;
+  border: 2px solid var(--ink);
+  border-radius: 13px;
+  background: #fffef8;
+  min-height: 48px;
+  margin-left: auto;
+  font-family: inherit;
+  font-weight: 800;
+  color: inherit;
+  padding: 2px 6px;
+}
+.bot-count {
+  font-weight: 1000;
+}
+.bot-count select {
+  min-height: 48px;
+  max-width: 60%;
+}
+.squad-title {
+  border-left: 6px solid;
+  background: #ede7d3;
+  padding: 7px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.squad-title strong {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 16px;
+}
+.team-totals {
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.team-totals > span {
+  border: 2px solid;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 950;
+  background: #fffef8;
+}
+.team-2 {
+  background: var(--team, #af82ff);
+}
+.team-3 {
+  background: var(--team, #ffbf27);
+}
+.team-4 {
+  background: var(--team, #43d394);
+}
+@media (max-width: 405px) {
+  .game-format {
+    font-size: 14px;
+    gap: 5px;
+    padding: 3px 7px;
+  }
+  .game-format b {
+    font-size: 13px;
+  }
+  .game-types button {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .squad-title {
+    font-size: 14px;
+  }
+  .squad-member {
+    font-size: 14px;
+  }
+  .game-types button svg {
+    flex: none;
+  }
+  .lineup-options {
+    gap: 11px;
+  }
+  .bot-values {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 7px;
+  }
+}
+@media (max-height: 730px) {
+  .game-format {
+    margin-bottom: 8px;
+  }
+  .selection .lobby {
+    margin-bottom: 7px;
+  }
+  .selection .lobby button {
+    min-height: 48px;
+  }
+}
+@media (max-height: 550px) and (min-aspect-ratio: 11/10) {
+  .selection .lobby {
+    float: left;
+    width: 49%;
+    margin-right: 2%;
+  }
+  .selection .lobby + .game-format {
+    width: 49%;
+    min-height: 48px;
+  }
+  .pick-lists {
+    clear: both;
+  }
+}
+@media (max-height: 680px) {
+  .lineup-options {
+    row-gap: 7px;
+  }
+  .rosters {
+    gap: 5px;
+  }
+  .one-human .squad {
+    position: relative;
+    padding: 5px 8px;
+    min-height: 60px;
+  }
+  .one-human .squad-heading {
+    min-height: 25px;
+  }
+  .one-human .squad-heading button {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .one-human .squad-member[data-self] {
+    display: none;
+  }
+  .one-human .squad-member {
+    font-size: 13px;
+    font-weight: 840;
+    padding-block: 2px;
+  }
+  .one-human .squad:not(.mine) .squad-member {
+    margin-right: 78px;
+  }
+  .player-list .panel-body {
+    padding: 6px 10px 12px;
+  }
+  .player-list .squad-title {
+    padding: 3px 6px;
+  }
+  .player-list button.person {
+    margin-bottom: 1px;
+    padding-block: 3px;
+  }
+}
+@media (min-width: 710px) and (max-height: 550px) {
+  .panel.player-list.many-squads {
+    width: min(100%, 865px);
+  }
+  .player-list.many-squads .panel-body {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 7px;
+  }
+  .player-list.many-squads .squad-title {
+    line-height: 1.04;
+    min-height: 39px;
+  }
+  .player-list.many-squads button.person {
+    gap: 6px;
+    font-size: 15px;
+  }
+  .player-list.many-squads button.person b {
+    text-align: left;
+  }
+}

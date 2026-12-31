@@ -20,6 +20,7 @@ export function parkClock(m: Match) {
       m.park.food = [pos(-d, d), pos(d, d), pos(d, -d), pos(-d, -d)]
     }
   }
+  if (m.park?.kind === 'squirrel' && m.park.animal === null && m.tick > m.park.start) return
   if (m.park?.kind === 'squirrel') {
     const progress = (m.tick - m.park.start) / (m.park.end - m.park.start - 1)
     m.park.animal = pos((progress * 2 - 1) * cfg.crossingRadius, 0)
@@ -44,6 +45,19 @@ export function parkClock(m: Match) {
 }
 
 export function collectFood(m: Match) {
+  if (m.park?.kind === 'squirrel' && m.park.animal) {
+    const q = m.park.animal
+    const caught = active(m).filter(
+      (s) => m.players[s].hero.hp > 0 && dist(m.players[s].hero.pos, q) <= B.events.catchRange,
+    )
+    if (caught.length) {
+      for (const s of caught) {
+        gainXp(m, s, B.events.squirrelXp)
+        fx(m, 'treat', q, m.players[s].hero.pos, s, B.events.squirrelXp)
+      }
+      m.park.animal = null
+    }
+  }
   if (m.park?.kind !== 'grill' || !m.park.food.length) return
   const sides = active(m)
   m.park.food = m.park.food.filter((food) => {

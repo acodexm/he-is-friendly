@@ -9,8 +9,9 @@ const bundle = await build({
   platform: 'browser',
   write: false,
   target: 'es2022',
+  define: { 'import.meta.env': '{}' },
 })
-const browser = await chromium.launch({ channel: 'chromium' })
+const browser = await chromium.launch({ channel: process.env.GAME_CHROME ? 'chrome' : 'chromium' })
 try {
   const page = await browser.newPage({ viewport: { width: 610, height: 890 }, deviceScaleFactor: 1.5 })
   const errors: string[] = []
@@ -23,8 +24,8 @@ try {
   await page.addScriptTag({ content: bundle.outputFiles[0].text })
   await page.waitForTimeout(1000)
   if (errors.length) throw Error(errors[0])
-  mkdirSync('docs/artifacts', { recursive: true })
-  await page.screenshot({ path: 'docs/artifacts/oznaczenia.png' })
+  mkdirSync('docs/artifacts/v4', { recursive: true })
+  await page.screenshot({ path: 'docs/artifacts/v4/oznaczenia.png' })
 } finally {
   await browser.close()
 }

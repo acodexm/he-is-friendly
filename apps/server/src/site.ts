@@ -6,6 +6,7 @@ import {
   type SiteResponse,
 } from '@friendly/protocol'
 import { applyRequest, newRoom, view, PublicError, GRACE, type StoredRoom } from './edge-room'
+import { upgradeRoom } from './upgrade'
 
 interface Statement {
   bind(...values: (number | string)[]): Statement
@@ -47,7 +48,7 @@ async function throttle(db: Bindings['DB'], ip: string, op: 'create' | 'join') {
 // A SQL append fixes command order across separate Worker instances. Only the
 // server clock and the credential digest are recorded. Each caller evaluates
 // the same prefix of the command stream with the shared, authoritative rules.
-type Pending = { hash: string; at: number; packets: Packet[] }
+type Pending = { hash: string; at: number; packets: Packet[]; exit?: true }
 const appendSql = `UPDATE live_rooms
  SET revision=revision+1, payload=json_insert(json_insert(payload,'$.queue',json('[]')), '$.queue[#]',json(?))
  WHERE code=? AND coalesce(json_array_length(payload,'$.queue'),0)<32
@@ -57,13 +58,21 @@ const appendSql = `UPDATE live_rooms
 
 function unpack(row: Row, code: string, takeLast = false) {
   const room = JSON.parse(row.payload) as StoredRoom & { queue?: Pending[] }
+  upgradeRoom(room)
   const pending = room.queue ?? []
   delete room.queue
   const current = takeLast ? pending.pop() : undefined
   let stamp = room.clock
   for (const order of pending) {
+    // A command still queued by the previous client cannot be interpreted as
+    // an instruction to the new simulation.
+    if (order.packets.some((p) => p.v !== VERSION)) continue
     stamp = Math.max(stamp, order.at)
     try {
+      if (order.exit) {
+        applyRequest(room, { type: 'exit', v: VERSION, token: '', code }, order.hash, stamp)
+        continue
+      }
       applyRequest(
         room,
         {
@@ -107,20 +116,26 @@ export async function exchange(db: Bindings['DB'], op: SiteRequest, ip: string):
   // Membership changes use a bounded compare-and-swap below, compacting all
   // outstanding orders as part of the same transaction. The 1.2 s heartbeats
   // also take a checkpoint, so replay cost stays bounded even on long matches.
-  if (
+  const journalled =
     op.type === 'pulse' &&
-    op.packets.length > 0 &&
     op.packets.every(({ cmd }) => !['restore', 'fresh', 'rematch'].includes(cmd.type))
-  ) {
-    const event: Pending = { hash, at: Date.now(), packets: op.packets }
-    const row = await db.prepare(appendSql).bind(JSON.stringify(event), op.code, hash).first<Row>()
-    if (row) {
-      const { room, current, stamp } = unpack(row, op.code, true)
-      if (!current || current.hash !== hash) throw new PublicError(503, 'offline')
-      return applyRequest(room, op, hash, Math.max(stamp, current.at)).answer
-    }
-  }
   for (let attempt = 0; attempt < 12; attempt++) {
+    // When a checkpoint loses a race, retry against the ordered queue. This
+    // also lets a heartbeat record its timestamp behind joystick inputs during
+    // continuous motion. A writer that found the queue full must try it again
+    // after another client compacted it, not fight every subsequent append.
+    if ((journalled && (op.packets.length > 0 || attempt > 0)) || (attempt > 0 && op.type === 'exit')) {
+      const event: Pending =
+        op.type === 'exit'
+          ? { hash, at: Date.now(), packets: [], exit: true }
+          : { hash, at: Date.now(), packets: op.packets }
+      const row = await db.prepare(appendSql).bind(JSON.stringify(event), op.code, hash).first<Row>()
+      if (row) {
+        const { room, current, stamp } = unpack(row, op.code, true)
+        if (!current || current.hash !== hash) throw new PublicError(503, 'offline')
+        return applyRequest(room, op, hash, Math.max(stamp, current.at)).answer
+      }
+    }
     const row = await db
       .prepare('SELECT revision,expires,payload FROM live_rooms WHERE code=?')
       .bind(op.code)

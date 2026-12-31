@@ -1,15 +1,29 @@
 import * as T from 'three'
-import { angle, clamp, dist, at, ticks, HZ, B } from '@friendly/sim'
+import {
+  angle,
+  clamp,
+  district,
+  gate,
+  dist,
+  at,
+  ticks,
+  HZ,
+  B,
+  mayVisit,
+  bed,
+  speed,
+  steeringStep,
+  unavailable,
+} from '@friendly/sim'
 import type { Frame, Point, Defence, Skill } from '@friendly/protocol'
 import { Kit, Sculpt, attach, pi } from './sculpt'
 import { lighting, shadowMaterial } from './scenery'
 import { colours, animateDog, dogRig, type Pose } from './dog'
 import { cat, defence } from './props'
 import { terrain } from './terrain'
-import { Crowd } from './crowd'
 import { MapCamera } from './camera'
 import { paint } from './paint'
-import { Tricks } from './tricks'
+import { Footprints, Tricks } from './tricks'
 
 export type Highlight = {
   building?: boolean
@@ -28,7 +42,10 @@ export class Board {
   readonly map: MapCamera
   readonly set: ReturnType<typeof terrain>
   readonly heroes: ReturnType<typeof dogRig>[]
-  readonly crowd = new Crowd(this.kit, this.scene)
+  stick: Point | null = null
+  private lastMs = 0
+  private predicted: Point | null = null
+  private footprints = new Footprints(this.kit, this.scene)
   private tricks = new Tricks(this.kit, this.scene)
   private towers = new Map<number, T.Mesh>()
   private special = new Map<string, T.Mesh>()
@@ -45,18 +62,19 @@ export class Board {
   constructor(public frame: Frame) {
     const { match: m, side } = frame
     this.map = new MapCamera(side, m.players.length)
+    this.map.centre(m.players[side].hero.pos)
     this.scene.background = new T.Color('#83bf45')
     lighting(this.scene)
     this.set = terrain(this.kit, this.scene, m, side)
     this.heroes = m.players.map((p) => {
-      const dog = dogRig(this.kit, p.hero.breed, 1, colours[p.hero.id])
+      const dog = dogRig(this.kit, p.hero.breed, 1, colours[p.team])
       this.scene.add(dog.root)
       return dog
     })
     this.shadows = new T.InstancedMesh(
       this.kit.keep(new T.PlaneGeometry(1, 1)),
       shadowMaterial(this.kit),
-      560,
+      180,
     )
     this.shadows.frustumCulled = false
     this.scene.add(this.shadows)
@@ -104,11 +122,6 @@ export class Board {
     for (const p of m.players) {
       this.sample(p.hero.id, p.hero.pos, now, p.hero.facing)
       visible.add(p.hero.id)
-    }
-    for (const d of m.dogs) {
-      const next = (d.lure > m.tick ? d.lurePath : d.path)[0]
-      this.sample(d.id, d.pos, now, next ? heading(d.pos, next) : 0)
-      visible.add(d.id)
     }
     for (const id of this.tracks.keys()) if (!visible.has(id)) this.tracks.delete(id)
     for (const [id, node] of this.towers) {
@@ -181,7 +194,7 @@ export class Board {
       }
   }
   private shadow(p: Point, w: number, y = 0.105) {
-    if (this.blobs >= 560) return
+    if (this.blobs >= 180) return
     this.base.position.set(p.x, y, p.y)
     this.base.rotation.x = -pi / 2
     this.base.scale.set(w, w * 0.85, 1)
@@ -195,13 +208,77 @@ export class Board {
     // Accepted commands can spawn or sell an object between simulation steps.
     // Reconcile before drawing even when React has not committed the new HUD yet.
     this.update(this.frame)
+    this.set.animate(t, still, m.park?.kind === 'rain')
     const me = m.players[side]
     for (const track of this.tracks.values()) {
       const k = still ? 1 : clamp((ms - track.time) / this.gap, 0, 1)
       track.current.x = track.from.x + (track.to.x - track.from.x) * k
       track.current.y = track.from.y + (track.to.y - track.from.y) * k
     }
-    this.map.track(this.point(side, me.hero.pos))
+    // Keep the neighbour's reaction in view, then show the dog dash through
+    // the same gate. A new input immediately takes over at the true position.
+    const leaving = new Set<number>()
+    if (!still)
+      for (const f of m.effects) {
+        if (f.kind !== 'evict' || f.side === null) continue
+        const dog = m.players[f.side].hero
+        if (dog.intent.type !== 'idle' || dist(dog.pos, f.to) > 0.01 || (side === f.side && this.stick))
+          continue
+        const track = this.tracks.get(f.side)!
+        const age = (m.tick - f.tick) / HZ + clamp(ms - track.time, 0, this.gap) / 1000
+        if (age > 0.67) continue
+        const yard = district(f.from, n)
+        if (yard < 0) continue
+        leaving.add(yard)
+        const exit = gate(yard, n)
+        const k = clamp((age - 0.18) / 0.49, 0, 1)
+        const eased = k * k * (3 - 2 * k)
+        const length = dist(f.from, exit)
+        const run = eased * (length + dist(exit, f.to))
+        const [a, b, t] =
+          run < length
+            ? ([f.from, exit, run / length] as const)
+            : ([exit, f.to, (run - length) / dist(exit, f.to)] as const)
+        track.current = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
+        if (k > 0) {
+          track.speed = 0.15
+          track.heading = heading(a, b)
+        }
+      }
+    const dt = clamp((ms - this.lastMs) / 1000, 0, 0.09)
+    this.lastMs = ms
+    const own = this.tracks.get(side)!
+    // Predict only the presentation. Local touch input never mutates a server
+    // snapshot, and corrections are smoothed over a few rendered frames.
+    if (this.stick && !still && !unavailable(me.hero, m.tick)) {
+      const drift = this.predicted ? dist(this.predicted, own.to) : 0
+      if (!this.predicted || drift > 1.45) this.predicted = { ...own.to }
+      const step = speed(m, me) * dt
+      const next = steeringStep(m, side, this.predicted, {
+        x: this.stick.x * step,
+        y: this.stick.y * step,
+      })
+      const correction = clamp((drift - 0.32) * dt * 7, 0, 0.8)
+      this.predicted = {
+        x: next.x + (own.to.x - next.x) * correction,
+        y: next.y + (own.to.y - next.y) * correction,
+      }
+      own.current = { ...this.predicted }
+      own.heading = Math.atan2(this.stick.x, this.stick.y)
+      own.speed = step
+    } else if (this.predicted) {
+      const blend = still || dist(this.predicted, own.current) > 1.5 ? 1 : 1 - Math.exp(-16 * dt)
+      this.predicted.x += (own.current.x - this.predicted.x) * blend
+      this.predicted.y += (own.current.y - this.predicted.y) * blend
+      const done = dist(this.predicted, own.current) < 0.012
+      own.current = { ...this.predicted }
+      if (done) this.predicted = null
+    }
+    const mine = me.hero.hp > 0 ? own.current : bed(side, n)
+    const look =
+      this.stick ?? (own.speed > 0.001 ? { x: Math.sin(own.heading), y: Math.cos(own.heading) } : null)
+    this.map.track(mine, ms, still, look)
+    this.footprints.draw(mine, ms, still || me.hero.hp <= 0 || me.outAt !== null)
     this.blobs = 0
     for (const [s, p] of m.players.entries()) {
       const h = p.hero,
@@ -214,23 +291,33 @@ export class Board {
         (h.breed === 'chi' ? 0.437 : 0.508) *
         (h.ultimate > Math.max(0, m.tick) && h.breed === 'chi' ? 1.5 : 1)
       rig.root.scale.setScalar(size)
-      rig.root.rotation.y = track.heading
+      const change = track.heading - rig.root.rotation.y
+      rig.root.rotation.y +=
+        Math.atan2(Math.sin(change), Math.cos(change)) * (still ? 1 : 1 - Math.exp(-20 * dt))
       const pose: Pose =
         h.hp <= 0
           ? 'rest'
-          : h.focus > 0 && h.intent.type === 'drink'
-            ? 'drink'
-            : h.focus > 0 && h.intent.type === 'mark'
-              ? 'mark'
-              : track.speed > 0.001
-                ? 'run'
-                : 'idle'
+          : h.focus > 0 && h.intent.type === 'prank'
+            ? h.intent.kind === 'dig'
+              ? 'dig'
+              : h.intent.kind === 'sausage'
+                ? 'drink'
+                : 'bark'
+            : h.focus > 0 && h.intent.type === 'drink'
+              ? 'drink'
+              : h.focus > 0 && h.intent.type === 'mark'
+                ? 'mark'
+                : track.speed > 0.001
+                  ? 'run'
+                  : 'idle'
       const lunge = still ? 0 : Math.max(0, 1 - (m.tick - h.attacked) / ticks(0.3))
       animateDog(rig, t + 0.76 * s, pose, lunge, still)
       if (p.outAt === null) this.shadow(point, 1.416)
-      const open = clamp((m.tick - ticks(B.open) + 1) / (still ? 1 : 10), 0, 1)
-      for (const wing of this.set.gates[s].children)
-        wing.rotation.y = wing.userData.sign * open * pi * 0.476
+      const open = leaving.has(s) || (m.tick >= ticks(B.open) && mayVisit(m, side, s))
+      for (const wing of this.set.gates[s].children) {
+        const angle = wing.userData.sign * (open ? 1 : 0) * pi * 0.476
+        wing.rotation.y += (angle - wing.rotation.y) * (still ? 1 : 1 - Math.exp(-14 * dt))
+      }
       const owner = this.set.owners[s]
       owner.rotation.z = still ? 0 : Math.sin(t * 7) * (0.015 + Math.max(0, 1 - p.patience / 75) * 0.074)
       owner.position.y =
@@ -245,31 +332,6 @@ export class Board {
       }
       this.set.flames[s].scale.y = still ? 1 : 1 + Math.sin(11 * t + s) * 0.31
     }
-    this.crowd.start()
-    const stack = new Map<string, number>()
-    for (const d of m.dogs) {
-      const track = this.tracks.get(d.id)!
-      const point = track.current
-      const on = this.map.screen(point)
-      if (on.x < -85 || on.x > this.map.width + 85 || on.y < -70 || on.y > this.map.height + 80) continue
-      const key = Math.round(point.x * 3) + '/' + Math.round(point.y * 3)
-      const idx = stack.get(key) ?? 0
-      stack.set(key, idx + 1)
-      const offset = idx === 0 ? 0 : Math.min(0.37, 0.154 * Math.sqrt(idx)) * (idx % 2 ? 1 : -1)
-      const x = point.x + Math.cos(track.heading) * offset,
-        z = point.y - Math.sin(track.heading) * offset
-      this.crowd.put(
-        d,
-        x,
-        z,
-        track.heading,
-        t,
-        d.stun > m.tick || (d.lure > m.tick && !d.lurePath.length) || track.speed < 0.001,
-        still,
-      )
-      this.shadow({ x, y: z }, 0.91)
-    }
-    this.crowd.finish()
     this.tricks.draw(m, side, ms, still, renderer.getPixelRatio() < 0.95)
     for (const t of m.towers) {
       this.shadow(t.pos, 1.245, 0.099)
@@ -299,8 +361,8 @@ export class Board {
     paint(overlay, this, ms, still)
   }
   dispose() {
-    this.crowd.dispose()
     this.shadows.dispose()
+    this.footprints.dispose()
     this.kit.dispose()
   }
 }

@@ -57,11 +57,13 @@ export async function siteSession(req: Remote, l: Listener): Promise<Session> {
     clearTimeout(timer)
     if (!stopped) timer = setTimeout(pump, ms)
   }
+  let inFlight = 0
   async function pump() {
     if (stopped || busy) return
     busy = true
     const started = performance.now()
     const packets = pending.slice(0, 10)
+    inFlight = packets.length
     let wait = 100
     controller = new AbortController()
     const abort = setTimeout(() => controller?.abort(), 4500)
@@ -119,6 +121,7 @@ export async function siteSession(req: Remote, l: Listener): Promise<Session> {
       }
     } finally {
       clearTimeout(abort)
+      inFlight = 0
       busy = false
       schedule(Math.max(0, wait))
     }
@@ -137,6 +140,12 @@ export async function siteSession(req: Remote, l: Listener): Promise<Session> {
     pause() {},
     send(cmd) {
       if (stopped) return
+      // Only replace unsent directions. The in-flight prefix is acknowledged
+      // by count, so its order and contents must stay intact until the reply.
+      if (cmd.type === 'steer' && pending.length > inFlight && pending.at(-1)?.cmd.type === 'steer') {
+        pending.at(-1)!.cmd = cmd
+        return
+      }
       if (pending.length >= 24) {
         l.error('busy')
         return

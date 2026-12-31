@@ -80,7 +80,7 @@
     <main>
       <h1>Osiedle pod obciążeniem</h1>
       <p>
-        Przez minutę na planszy będzie co najmniej 60 rekrutów, 12 psów neutralnych i 24 budowle. Ustaw
+        Przez minutę dziesięć psów będzie biegać po parku z 30 budowlami. Ustaw
         telefon pionowo i zostaw kartę na ekranie.
       </p>
       <pre hidden></pre>
@@ -120,7 +120,7 @@
           lock = await navigator.wakeLock?.request('screen').catch(() => undefined)
           const data = await measure(60)
           const valid =
-            !hidden && !rotated && data.minActive >= 60 && data.minNeutral >= 12 && data.minTowers >= 24
+            !hidden && !rotated && data.minActive === 10 && data.minTowers >= 30
           status.textContent = valid
             ? 'Średnio ' +
               data.meanFps.toLocaleString('pl') +

@@ -1,16 +1,13 @@
-import type { Breed, Defence, Recruit } from '@friendly/protocol'
+import type { Breed, Defence } from '@friendly/protocol'
 import { Paw } from './Logo'
 
-export function DogFace({ kind, sz = 60 }: { kind: Breed | Recruit; sz?: number }) {
+export function DogFace({ kind, sz = 60 }: { kind: Breed; sz?: number }) {
   const [fur, ear, muzzle] = {
     lab: ['#ffbd50', '#bc6525', '#ffebbb'],
     chi: ['#e18a4a', '#a45629', '#fff0d4'],
     husky: ['#687d9a', '#3e4c67', '#fafbf3'],
-    york: ['#8c7977', '#4c4050', '#ffc05d'],
-    puppy: ['#f4c278', '#a66136', '#fff6da'],
-    bulldog: ['#f5e5bb', '#9b5b39', '#fffdf2'],
   }[kind]
-  const pointy = kind === 'chi' || kind === 'husky' || kind === 'york'
+  const pointy = kind === 'chi' || kind === 'husky'
   return (
     <svg viewBox="0 0 100 100" width={sz} height={sz} className="dog-face" aria-hidden>
       <g stroke="#1b3146" strokeWidth="3.7" strokeLinejoin="round">
@@ -42,7 +39,6 @@ export function DogFace({ kind, sz = 60 }: { kind: Breed | Recruit; sz?: number 
             stroke="none"
           />
         )}
-        {kind === 'bulldog' && <ellipse cx="30" cy="48" rx="13" ry="17" fill={ear} stroke="none" />}
         <g fill="#301f28" stroke="none">
           <ellipse cx="50" cy="71" rx="15" ry="12" />
           <rect x="43" y="71" width="14" height="14" rx="6" fill="#fb6882" />

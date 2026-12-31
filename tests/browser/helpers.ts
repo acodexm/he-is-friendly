@@ -48,24 +48,43 @@ export async function exitMatch(page: Page) {
   await tap(page, 'Menu meczu')
   await tap(page, 'Wyjdź')
   await tap(page, 'Wyjdź')
-  await expect(button(page, 'Graj z botem')).toBeVisible()
+  await expect(button(page, 'Graj z botami')).toBeVisible()
 }
 export async function sprinkler(page: Page) {
   const width = page.viewportSize()!.width,
     height = page.viewportSize()!.height
   await tap(page, 'Budowa')
   await expect(page.getByTestId('shop')).toBeVisible()
-  const ratio = Math.sin(0.91),
-    mid = (height + 116 - 208) / 2
-  const dx = Math.min(92, Math.max(61, (height - 208 - 116) / (4.95 * ratio)))
-  await page.touchscreen.tap(width / 2 - dx, mid + dx * ratio * 0.38)
+  // Place freely on the lawn to the right of the kennel. The camera is
+  // centred on our own dog in both rotated gardens.
+  const ratio = Math.sin(0.91)
+  const scale = Math.min(78, Math.max(32, Math.min(width / 9.3, (height - 211 - 104) / (7.9 * ratio))))
+  const mid = (height + 104 - 211) / 2
+  await page.touchscreen.tap(width / 2 + scale * 1.52, mid - 1.6 * scale * ratio)
   await tap(page, 'Postaw 80')
   await expect(page.getByTestId('coins')).toHaveText('120')
+}
+export async function shortcuts(page: Page, actions: string[]) {
+  await tap(page, 'Akcje')
+  await tap(page, 'Ustaw przyciski')
+  for (const [i, action] of actions.entries())
+    await page.getByLabel('Przycisk ' + (i + 1)).selectOption(action)
+  await tap(page, 'Gotowe')
+}
+export async function playSolo(page: Page, breed = 'Labrador') {
+  await allowTimeTravel(page)
+  await page.goto('/')
+  await page.getByLabel('Twój nick').fill('Pestka')
+  await tap(page, 'Graj z botami')
+  if (breed !== 'Labrador') await page.getByText(breed, { exact: true }).tap()
+  await tap(page, 'Gotowe')
+  await skip(page, 4)
+  await expect(page.getByTestId('joystick')).toBeVisible()
 }
 export async function ensureLayout(page: Page) {
   const problems = await page.evaluate(() => {
     const buttons = Array.from(document.querySelectorAll('button:not(:disabled), select')).filter(
-      (e) => e.getClientRects().length > 0,
+      (e) => e.getClientRects().length > 0 && !e.closest('[inert]'),
     )
     const issues: string[] = []
     if (

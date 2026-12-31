@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { angle, at, B, clamp } from '@friendly/sim'
+import { angle, B, clamp, dist } from '@friendly/sim'
 import type { Effect, Match, Point } from '@friendly/protocol'
 import { Sculpt, Kit, pi } from './sculpt'
 import { cat } from './props'
@@ -47,6 +47,19 @@ function splash() {
   }
   return g
 }
+function soil() {
+  const g = new Sculpt()
+  g.orb('#71452b', [0, 0, 0], [0.48, 0.038, 0.34])
+  for (let i = 0; i < 11; i++) {
+    const a = (pi * 2 * i) / 11
+    g.orb(
+      i % 2 ? '#b9743d' : '#925630',
+      [Math.cos(a) * 0.46, 0.04, Math.sin(a) * 0.33],
+      [0.125, 0.08 + (i % 3) * 0.024, 0.12],
+    )
+  }
+  return g
+}
 function dust() {
   const g = new Sculpt()
   for (let j = 0; j < 7; j++) {
@@ -59,11 +72,73 @@ function dust() {
   }
   return g
 }
+// Alternating prints sit on the grass, so trees and props occlude them
+// naturally. They are local, decorative and independent of the frame rate.
+export class Footprints {
+  private prints: { position: Point; angle: number; born: number }[] = []
+  private paw: T.InstancedMesh
+  private ref: Point | null = null
+  private sign = 1
+  private transform = new T.Object3D()
+  constructor(kit: Kit, scene: T.Scene) {
+    const disk = new T.CircleGeometry(1, 10)
+    const shape = new Sculpt()
+    const dot = (x: number, z: number, rx: number, rz: number) => {
+      shape.part(disk, white, [x, 0, z], [rx, rz, 1], [-pi / 2, 0, 0])
+    }
+    dot(0, -0.05, 0.091, 0.078)
+    dot(-0.09, 0.056, 0.036, 0.049)
+    dot(0, 0.088, 0.038, 0.05)
+    dot(0.09, 0.056, 0.036, 0.049)
+    disk.dispose()
+    const ink = kit.keep(
+      new T.MeshBasicMaterial({ color: '#664227', opacity: 0.33, transparent: true, depthWrite: false }),
+    )
+    this.paw = new T.InstancedMesh(kit.keep(shape.geo()), ink, 14)
+    this.paw.frustumCulled = false
+    scene.add(this.paw)
+  }
+  draw(at: Point, now: number, still: boolean) {
+    const last = this.ref
+    if (still || !last || dist(last, at) > 1.5) {
+      this.prints.length = 0
+      this.ref = { ...at }
+    } else if (dist(last, at) >= 0.43) {
+      const angle = Math.atan2(at.x - last.x, at.y - last.y)
+      const foot = this.sign * 0.15
+      this.prints.push({
+        position: { x: last.x + foot * Math.cos(angle), y: last.y - foot * Math.sin(angle) },
+        angle,
+        born: now,
+      })
+      this.sign = -this.sign
+      this.ref = { ...at }
+    }
+    while (this.prints.length > 14 || (this.prints.length && now - this.prints[0].born > 1550))
+      this.prints.shift()
+    const tmp = this.transform
+    this.paw.count = this.prints.length
+    for (const [i, p] of this.prints.entries()) {
+      tmp.position.set(p.position.x, 0.099, p.position.y)
+      tmp.rotation.y = p.angle
+      tmp.scale.setScalar(Math.min(1, (p.born + 1550 - now) / 900))
+      tmp.updateMatrix()
+      this.paw.setMatrixAt(i, tmp.matrix)
+    }
+    this.paw.instanceMatrix.needsUpdate = true
+  }
+  dispose() {
+    this.paw.dispose()
+  }
+}
+
 type Decoration = { node: T.Mesh; last: number; born: number }
 const models = {
   ball,
   slipper,
-  raid: sausage,
+  sausage,
+  dig: soil,
+  evict: dust,
   boss: () => cat(new Sculpt(1), '#2d3343'),
   spray: splash,
   flee: dust,
@@ -73,7 +148,9 @@ type Animated = keyof typeof models
 const duration: Record<Animated, number> = {
   ball: 0.62,
   slipper: 0.51,
-  raid: 1.04,
+  sausage: 1.04,
+  dig: 1.56,
+  evict: 0.39,
   boss: 1.21,
   spray: 0.61,
   flee: 0.36,
@@ -124,9 +201,9 @@ export class Tricks {
         scale = 1
       const facing = angle(f.side ?? viewer, n)
       obj.rotation.set(0, facing, 0)
-      if (kind === 'raid') {
-        from = at(f.side!, 1.744, 13.07, n)
-        to = at(f.side!, -0.45 - (f.id % 4) * 0.33, 10.82, n)
+      if (kind === 'sausage') {
+        from = f.to
+        to = f.from
         height = 1.02 + 1.71 * arc - 0.47 * u
         scale = 1.12 * clamp((1 - u) * 5, 0, 1)
         obj.rotation.y += u * 6.28
@@ -140,7 +217,11 @@ export class Tricks {
         height = 1.12 + 0.726 * arc - 0.998 * u
         scale = 0.2 + r * 1.62
         obj.rotation.y += u * 0.74
-      } else if (kind === 'flee' || kind === 'poop') {
+      } else if (kind === 'dig') {
+        from = to
+        height = 0.1
+        scale = clamp(Math.min(u, 1 - u) * 7, 0, 1)
+      } else if (kind === 'flee' || kind === 'poop' || kind === 'evict') {
         height = 0.2 + u * 0.36
         scale = 0.167 + arc * 0.74
       } else {

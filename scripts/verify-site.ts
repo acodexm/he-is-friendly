@@ -7,7 +7,7 @@ import {
   type Command,
   type Frame,
 } from '@friendly/protocol'
-import { at, replay, ticks } from '@friendly/sim'
+import { at, replay, lampFor, ticks } from '@friendly/sim'
 
 const address = process.argv[2]
 if (!address?.startsWith('https://')) throw Error('Podaj adres HTTPS własnego wdrożenia Sites.')
@@ -27,7 +27,11 @@ async function request(op: SiteRequest) {
     signal: AbortSignal.timeout(11000),
   })
   const raw = await response.json()
-  if (!response.ok) throw Error(String(response.status) + ' ' + raw.error)
+  if (!response.ok) {
+    const order =
+      op.type === 'pulse' ? (op.packets[0]?.cmd.type ?? 'poll') + ' at tick ' + op.tick : op.type
+    throw Error(String(response.status) + ' ' + raw.error + ' on ' + order)
+  }
   const elapsed = performance.now() - before
   if (op.type === 'pulse') {
     if (op.packets.length) commandTimes.push(elapsed)
@@ -91,8 +95,8 @@ try {
     await delay(350)
     await everyone((a) => update(a))
   }
-  await everyone((a, i) => update(a, { type: 'move', to: at(i, -1.7, 9, 10) }))
-  await everyone((a, i) => update(a, { type: 'build', kind: 'water', at: at(i, 1, 9, 10) }))
+  await everyone((a, i) => update(a, { type: 'steer', direction: at(i, 0, -1, 10) }))
+  await everyone((a, i) => update(a, { type: 'build', kind: 'water', at: at(i, 1.35, 10.43, 10) }))
   await everyone((a) => update(a, undefined, true))
   assert.ok(
     visitors.every(
@@ -104,23 +108,60 @@ try {
   await everyone(async (a, i) => {
     await delay(i * 30)
     const was = performance.now()
-    let responses = 0
+    let responses = 0,
+      lastStick = -Infinity,
+      dropped = false,
+      marked = false,
+      claimed = false,
+      visited = false
     while (a.frame.match.tick < ticks(31)) {
       const t = performance.now()
-      await update(a)
+      const m = a.frame.match,
+        me = m.players[i],
+        target = (i + 1) % 10
+      const lamp = lampFor(m, target)
+      let cmd: Command | undefined
+      if (m.tick < ticks(3)) {
+        if (t - lastStick >= 180) {
+          cmd = { type: 'steer', direction: at(i, 0, -1, 10) }
+          lastStick = t
+        }
+      } else if (!dropped) {
+        cmd = { type: 'drop' }
+        dropped = true
+      } else if (!marked) {
+        cmd = { type: 'interact', target: 3 * i }
+        marked = true
+      } else if (!claimed && me.marks >= 1) {
+        cmd = { type: 'interact', target: lamp.id }
+        claimed = true
+      } else if (!visited && lamp.owner === i) {
+        cmd = { type: 'prank', target, kind: 'bark' }
+        visited = true
+      }
+      await update(a, cmd)
       assert.ok(a.frame.connected.every(Boolean))
       responses++
       await delay(Math.max(0, minInterval - (performance.now() - t)))
     }
     rates.push((1000 * responses) / (performance.now() - was))
   })
-  await everyone((a, i) => update(a, { type: 'send', kind: 'puppy', target: (i + 1) % 10 }))
   await everyone((a) => update(a, undefined, true))
-  assert.ok(visitors.every((a) => a.frame.match.players.every((p) => p.income === 2 && p.coins === 100)))
-  assert.ok(visitors.every((a) => a.frame.match.dogs.length === 10))
+  for (const a of visitors) {
+    const m = a.frame.match
+    assert.ok(
+      m.players.every((p) => p.patience === 86 && p.raids === 1 && p.marks === 2),
+      JSON.stringify(m.players.map((p) => [p.patience, p.raids, p.marks, p.hero.intent.type])),
+    )
+    assert.equal(m.towers.filter((t) => t.kind === 'water').length, 10)
+    assert.equal(m.places.filter((o) => o.kind === 'tree' && o.owner !== null).length, 10)
+  }
   console.log(
     JSON.stringify({
       users: 10,
+      pranks: 10,
+      marks: 20,
+      sprinklers: 10,
       eleventh: 'rejected',
       commands: commandTimes.length,
       skewMs: skew * 50,

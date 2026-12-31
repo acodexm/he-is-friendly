@@ -17,6 +17,7 @@ import {
 } from '@friendly/protocol'
 import { B, ticks } from './config'
 import { angle, bed, places, active } from './map'
+import { botLineup, roomLimit, seatHuman, survivingTeams, teamScore } from './teams'
 import { next, shuffled } from './random'
 
 export function newHero(id: Side, breed: Breed, trait: Trait, n = 2): Hero {
@@ -46,6 +47,8 @@ export function newHero(id: Side, breed: Breed, trait: Trait, n = 2): Hero {
     readyAt: { q: 0, w: 0, r: 0 },
     hit: -100,
     attacked: -100,
+    dropAt: 0,
+    immune: 0,
     facing: 0.39 + angle(id, n),
   }
 }
@@ -60,6 +63,7 @@ export function newPlayer(
   return {
     name,
     bot,
+    team: s,
     ready: bot,
     seq: 0,
     rematch: false,
@@ -69,7 +73,8 @@ export function newPlayer(
     patience: B.start.patience,
     coins: B.start.coins,
     earned: 0,
-    income: 0,
+    guardedUntil: 0,
+    lastRaid: -ticks(B.limit),
     raids: 0,
     level: 1,
     xp: 0,
@@ -80,8 +85,6 @@ export function newPlayer(
     catUntil: 0,
     catAt: 0,
     marks: 0,
-    puppies: 0,
-    sprinklers: 0,
   }
 }
 export function createMatch(
@@ -119,11 +122,11 @@ export function createMatch(
     tick: -ticks(B.countdown),
     phase: players.length >= 2 && players.every((p) => p.bot) ? 'countdown' : 'select',
     capacity,
+    lineup: { slots: 0, size: 1 },
     host: 0,
     players,
     traits,
     places: places(names.length),
-    dogs: [],
     towers: [],
     effects: [],
     nextId: MAX_PLAYERS + 1,
@@ -134,9 +137,28 @@ export function createMatch(
     result: null,
   }
 }
+export function launch(m: Match) {
+  const dogs = botLineup(m)
+  if (dogs.length) {
+    for (const { name, team } of dogs) {
+      const dog = newPlayer(
+        m.players.length,
+        name,
+        true,
+        shuffled(m, m.traits)[0],
+        shuffled(m, BREEDS)[0],
+        m.lineup.slots,
+      )
+      dog.team = team
+      m.players.push(dog)
+    }
+    resizeLobby(m)
+  }
+  m.phase = 'countdown'
+}
 export function rematch(m: Match) {
   const seed = (Math.floor(next(m) * 4294967296) || 1) >>> 0
-  const staying = m.players.filter((p) => !p.left)
+  const staying = m.players.filter((p) => !p.left && (!m.lineup.slots || !p.bot))
   const nextGame = createMatch(
     seed === m.seed ? (seed + 1) >>> 0 : seed,
     staying.map((p) => p.name),
@@ -144,13 +166,24 @@ export function rematch(m: Match) {
     m.round + 1,
     m.capacity,
   )
+  nextGame.lineup = { ...m.lineup }
+  if (m.lineup.size > 1)
+    nextGame.players.forEach((p, i) => {
+      p.team = staying[i].team
+    })
   Object.assign(m, nextGame)
 }
 export function finish(m: Match, reason: Outcome['reason'], winner?: Side) {
   if (m.result) return
   const left = active(m)
-  const best = Math.max(...left.map((s) => m.players[s].patience))
-  const leaders = left.filter((s) => m.players[s].patience === best)
+  // A single representative identifies the winning team on the wire. Even a
+  // player whose walk ended early shares the team's victory.
+  const teamLeads = left.filter(
+    (s, i) => left.findIndex((t) => m.players[t].team === m.players[s].team) === i,
+  )
+  const score = (s: Side) => teamScore(m, m.players[s].team)
+  const best = Math.max(...teamLeads.map(score))
+  const leaders = teamLeads.filter((s) => score(s) === best)
   m.result = { reason, winner: winner ?? (leaders.length === 1 ? leaders[0] : null) }
   m.phase = 'result'
   for (const p of m.players) p.rematch = p.bot
@@ -177,12 +210,14 @@ export function fx(
 export function resizeLobby(m: Match) {
   if (m.phase !== 'select') return
   m.places = places(m.players.length)
-  for (const [s, p] of m.players.entries())
+  for (const [s, p] of m.players.entries()) {
+    if (m.lineup.size === 1) p.team = s
     p.hero = newHero(s, p.hero.breed, p.hero.trait, m.players.length)
+  }
 }
 export function admit(m: Match, name: string) {
-  if (m.phase !== 'select' || m.players.length >= m.capacity) return false
-  m.players.push(newPlayer(m.players.length, name, false, m.traits[0], 'lab', m.players.length + 1))
+  if (m.phase !== 'select' || m.players.length >= roomLimit(m)) return false
+  seatHuman(m, newPlayer(m.players.length, name, false, m.traits[0], 'lab', m.players.length + 1))
   resizeLobby(m)
   return true
 }
@@ -193,7 +228,7 @@ export function eliminate(m: Match, s: Side) {
   p.hero.intent = { type: 'idle' }
   p.hero.focus = 0
   p.hero.path = []
-  m.dogs = m.dogs.filter((d) => d.defender !== s && d.sender !== s)
+  m.towers = m.towers.filter((t) => t.side !== s)
   for (const place of m.places) if (place.owner === s) place.owner = null
 }
 export function withdraw(m: Match, s: Side) {
@@ -210,5 +245,5 @@ export function withdraw(m: Match, s: Side) {
     return
   }
   eliminate(m, s)
-  if (active(m).length <= 1) finish(m, 'forfeit')
+  if (survivingTeams(m) <= 1) finish(m, 'forfeit')
 }

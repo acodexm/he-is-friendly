@@ -1,10 +1,35 @@
 import type { Board } from './scene/board'
 import type { View } from './scene/view'
 import type { Command, Defence, Point, Skill } from '@friendly/protocol'
-import { ABILITIES, bowl, clamp, dist, enemies, slots, spout } from '@friendly/sim'
+import {
+  ABILITIES,
+  bowl,
+  clamp,
+  dist,
+  enemies,
+  spout,
+  mayVisit,
+  opponents,
+  prankSpot,
+} from '@friendly/sim'
+import type { Action, Shortcut } from './actions'
+import type { Steering } from './steering'
 
 export type Mode =
-  | { type: 'normal' | 'attack' | 'perks' | 'pay' | 'menu' | 'status' | 'players' | 'help' | 'leave' }
+  | {
+      type:
+        | 'normal'
+        | 'actions'
+        | 'customize'
+        | 'pranks'
+        | 'perks'
+        | 'pay'
+        | 'menu'
+        | 'status'
+        | 'players'
+        | 'help'
+        | 'leave'
+    }
   | { type: 'build'; slot: Point | null; kind: Defence }
   | { type: 'tower'; id: number }
   | { type: 'aim'; key: Skill }
@@ -16,7 +41,12 @@ export interface Controls {
   send: (cmd: Command) => void
   skill: (key: Skill) => void
   cancel: () => void
+  simulateEnd?: () => void
   warn: (msg: string) => void
+  steering: Steering
+  action: (what: Shortcut) => void
+  shortcuts: Action[]
+  assign: (slots: Action[]) => void
 }
 const normal: Mode = { type: 'normal' }
 const aimAt = (b: Board, screen: Point, key: Skill, ui: Controls) => {
@@ -45,7 +75,7 @@ function nearestFoe(b: Board, p: Point) {
   const { match: m, side } = b.frame
   return enemies(m, side)
     .map((f) => {
-      const q = b.map.screen(b.point(f.id, f.pos), 'kind' in f ? 0.4 : 0.73)
+      const q = b.map.screen(b.point(f.id, f.pos), 0.73)
       return { id: f.id, d: dist(p, q) }
     })
     .filter((f) => f.d < Math.max(24, b.map.scale * 0.662))
@@ -61,26 +91,22 @@ export function tap(ui: Controls, screen: Point) {
   b.tap = { point, time: performance.now() }
   if (mode.type === 'aim') return aimAt(b, screen, mode.key, ui)
   const towers = m.towers
-    .filter((t) => t.side === side)
+    .filter((t) => t.side === side && t.kind !== 'poop')
     .map((t) => ({ t, d: dist(b.map.screen(t.pos, mode.type === 'build' ? 0.096 : 0.43), screen) }))
     .sort((a, b) => a.d - b.d)
   if (mode.type === 'build') {
-    const slot = slots(side, n)
-      .map((p) => ({ p, q: b.map.screen(p, 0.096) }))
-      .sort((a, b) => dist(a.q, screen) - dist(b.q, screen))[0]
-    if (
-      Math.abs(slot.q.x - screen.x) > b.map.scale * 0.52 ||
-      Math.abs(slot.q.y - screen.y) > b.map.scale * 0.44
-    ) {
-      ui.warn('Wskaż jedno z 12 pól w ogrodzie.')
+    if (towers[0]?.d <= Math.max(14, b.map.scale * 0.43)) {
+      ui.set({ type: 'tower', id: towers[0].t.id })
       return
     }
-    const tower = m.towers.find((t) => dist(t.pos, slot.p) < 0.01)
-    if (tower) ui.set({ type: 'tower', id: tower.id })
-    else ui.set({ ...mode, slot: slot.p })
+    if (Math.abs(point.x) > 16 || Math.abs(point.y) > 16) {
+      ui.warn('Wskaż miejsce na planszy.')
+      return
+    }
+    ui.set({ ...mode, slot: point })
     return
   }
-  if (mode.type !== 'normal' && mode.type !== 'attack' && mode.type !== 'tower') return
+  if (mode.type !== 'normal' && mode.type !== 'tower') return
   if (mode.type !== 'normal') {
     ui.set(normal)
     return
@@ -93,6 +119,18 @@ export function tap(ui: Controls, screen: Point) {
   if (towers[0]?.d <= Math.max(23, b.map.scale * 0.56)) {
     ui.set({ type: 'tower', id: towers[0].t.id })
     return
+  }
+  for (const other of opponents(m, side)) {
+    if (!mayVisit(m, side, other)) continue
+    for (const kind of ['sausage', 'bark', 'dig'] as const) {
+      const q = prankSpot(kind, other, n)
+      if (
+        dist(b.map.screen(q, kind === 'dig' ? 0.1 : 0.72), screen) < Math.max(20, b.map.scale * 0.68)
+      ) {
+        ui.send({ type: 'prank', kind, target: other })
+        return
+      }
+    }
   }
   const interact: { target: number | 'bowl' | 'fountain'; fountainSide?: number; d: number }[] = []
   const hit = (pos: Point, h: number, target: number | 'bowl' | 'fountain', fountainSide?: number) => {
@@ -188,13 +226,14 @@ export function bindInput(canvas: HTMLCanvasElement, get: () => Controls) {
       ui.cancel()
       return
     }
-    if (
-      !b ||
-      b.frame.match.tick < 0 ||
-      !['normal', 'tower', 'build', 'aim', 'attack'].includes(ui.mode.type)
-    )
+    if (!b || b.frame.match.tick < 0 || !['normal', 'tower', 'build', 'aim'].includes(ui.mode.type))
       return
     const k = e.key.toLowerCase()
+    if (k === ' ' && e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible')) return
+    if (ui.mode.type === 'normal' && ui.steering.key(e.code, true)) {
+      e.preventDefault()
+      return
+    }
     if (k === ' ') {
       e.preventDefault()
       ui.set(normal)
@@ -203,8 +242,12 @@ export function bindInput(canvas: HTMLCanvasElement, get: () => Controls) {
     }
     if (k === 'b')
       ui.set(ui.mode.type === 'build' ? normal : { type: 'build', slot: null, kind: 'water' })
-    if (k === 'a') ui.set(ui.mode.type === 'attack' ? normal : { type: 'attack' })
-    if (k === 'q' || k === 'w' || k === 'r') ui.skill(k)
+    if (k === 'x') ui.action('actions')
+    if (k === 'f') ui.action('primary')
+    if (k === 'c') ui.action('poop')
+    if (k === 'v') ui.action('water')
+    if (k === 'q' || k === 'e' || k === 'r') ui.skill(k === 'e' ? 'w' : k)
+    if (/^[1-4]$/.test(k)) ui.action(ui.shortcuts[Number(k) - 1])
   }
   const controller = new AbortController(),
     signal = controller.signal
@@ -216,7 +259,18 @@ export function bindInput(canvas: HTMLCanvasElement, get: () => Controls) {
   canvas.addEventListener('wheel', wheel, { passive: false, signal })
   canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal })
   window.addEventListener('keydown', keydown, { signal })
-  return () => controller.abort()
+  window.addEventListener('keyup', (e) => get().steering.key(e.code, false), { signal })
+  const reset = () => {
+    contacts.clear()
+    start = null
+    get().steering.reset()
+  }
+  window.addEventListener('blur', reset, { signal })
+  document.addEventListener('visibilitychange', reset, { signal })
+  return () => {
+    reset()
+    controller.abort()
+  }
 }
 export function skillDrag(key: Skill, get: () => Controls) {
   let origin: Point | null = null,

@@ -1,65 +1,55 @@
 import { test, expect } from '@playwright/test'
-import { allowTimeTravel, button, collectErrors, tap } from './helpers'
+import { button, collectErrors, playSolo, shortcuts, skip, tap } from './helpers'
 
-test('Husky dotykiem używa Q, W, R i wybiera premię w prawdziwej grze z botem', async ({ page }) => {
+test('Husky używa skrótów, odwiedza sąsiada, awansuje i wygrywa bez budowania i gryzienia', async ({
+  page,
+}) => {
   const errors = collectErrors(page)
-  await allowTimeTravel(page)
-  await page.goto('/')
-  await tap(page, 'Graj z botem')
-  await page.getByText('Husky', { exact: true }).tap()
-  const present = await page.evaluate(() => Date.now())
-  await page.clock.pauseAt(new Date(present + 1000))
-  await tap(page, 'Gotowe')
-  const advance = async (ms: number) => {
-    await page.clock.fastForward(ms)
-    await page.clock.fastForward(110)
-  }
-  await advance(3450)
-  await tap(page, 'Pomiń wskazówki')
-  const build = async (x: number, y: number, upgrade = false) => {
-    await tap(page, 'Budowa')
-    await page.touchscreen.tap(195 + x * 92, 376 + (y - 9.55) * 92 * Math.sin(0.91) - 5)
-    await tap(page, upgrade ? 'Ulepsz 80' : 'Postaw 80')
-  }
-  await build(-1, 9)
-  await build(1, 9)
-  await page.touchscreen.tap(200, 385)
-  await advance(59500)
-  await expect(page.locator('.watch b')).toHaveText('1:00')
+  await playSolo(page, 'Husky')
+  await shortcuts(page, ['q', 'w', 'r', 'bark'])
   await tap(page, 'Q · Ałuuu')
   await expect(page.locator('.aim-note')).toBeVisible()
-  await page.touchscreen.tap(200, 227)
-  await expect(page.locator('.skill.q em')).toBeVisible()
-  await tap(page, 'W · Nie idę')
-  await expect(page.locator('.skill.w em')).toBeVisible()
-  await build(-1, 9, true)
-  await advance(29900)
-  await build(1, 9, true)
-  await advance(29900)
-  await build(-1, 10)
-  await advance(29900)
-  await build(1, 10)
-  await advance(29900)
-  await build(-1, 10, true)
-  await advance(29900)
-  await build(1, 10, true)
-  await advance(59850)
-  await advance(5400)
-  await expect(page.locator('.bonus-note')).toBeVisible()
-  await page.locator('.bonus-note').tap()
-  const offer = await page.locator('.bonus-grid b').allTextContents()
-  expect(new Set(offer).size).toBe(3)
-  await tap(page, 'Zamknij panel')
-  await page.locator('.bonus-note').tap()
-  expect(await page.locator('.bonus-grid b').allTextContents()).toEqual(offer)
-  await page.locator('.bonus-grid button').first().tap()
-  await expect(button(page, 'R · Koncert osiedlowy')).not.toContainText('Poz. 6')
+  await page.touchscreen.tap(200, 280)
+  await expect(page.locator('.toast')).toContainText('cel')
+  await expect(page.locator('.shortcut.q .cool-cover')).toHaveCount(0)
+  await tap(page, 'E · Nie idę')
+  await expect(page.locator('.shortcut.w .cool-cover')).toBeVisible()
   await tap(page, 'R · Koncert osiedlowy')
-  await expect(page.locator('.skill.r em')).toBeVisible()
-  await tap(page, 'Statystyki psa')
-  await expect(page.locator('.status-stats')).toContainText(offer[0])
-  await tap(page, 'Zamknij')
-  await advance(740000)
+  await expect(page.locator('.toast')).toContainText('poziomu 6')
+  await skip(page, 3)
+  const primary = page.getByTestId('primary')
+  for (let turn = 1; turn <= 8; turn++) {
+    if (turn > 1) await skip(page, 29)
+    for (let i = 0; i < 6 && (await primary.getAttribute('aria-label')) !== 'Psikus'; i++) {
+      await primary.tap()
+      await skip(page, 9)
+    }
+    await expect(primary).toHaveAttribute('aria-label', 'Psikus')
+    await tap(page, 'Obszczekaj')
+    await skip(page, 8)
+    if (turn === 8) break
+    await expect(page.locator('.patience.right .patience-track')).toHaveText(String(100 - 14 * turn))
+    if (turn === 1) {
+      await page.locator('.bonus-note').tap()
+      const offer = await page.locator('.bonus-grid b').allTextContents()
+      expect(new Set(offer).size).toBe(3)
+      await tap(page, 'Zamknij panel')
+      await page.locator('.bonus-note').tap()
+      expect(await page.locator('.bonus-grid b').allTextContents()).toEqual(offer)
+      await page.locator('.bonus-grid button').first().tap()
+      await tap(page, 'Statystyki psa')
+      await expect(page.locator('.status-stats')).toContainText(offer[0])
+      await expect(page.locator('.status-stats')).toContainText('Czas akcji −4%')
+      await tap(page, 'Zamknij')
+    }
+    if (turn === 6) {
+      await expect(button(page, 'R · Koncert osiedlowy')).not.toContainText('Poz. 6')
+      await tap(page, 'R · Koncert osiedlowy')
+      await expect(page.locator('.shortcut.r .cool-cover')).toBeVisible()
+    }
+  }
+  await expect(page.locator('.results')).toContainText('Pestka')
+  await expect(page.locator('.stat-row').nth(1)).toContainText('Pestka')
   await tap(page, 'Rewanż')
   await expect(button(page, 'Gotowe')).toBeVisible()
   expect(errors).toEqual([])

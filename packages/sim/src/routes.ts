@@ -1,246 +1,229 @@
-import type { Dog, Match, Point, Reason, Side, Defence } from '@friendly/protocol'
+import type { Defence, Match, Point, Reason, Side } from '@friendly/protocol'
+import { B } from './config'
+import { allied } from './teams'
 import {
   accessible,
   at,
+  bed,
+  bowl,
   chair,
+  clamp,
   dist,
+  district,
   gate,
+  grillSpot,
+  halfWidth,
   local,
   pos,
-  sign,
-  SLOTS,
-  clamp,
+  prankSpot,
+  spout,
   world,
-  halfWidth,
-  inYard,
 } from './map'
 
-const directions = [pos(0, 1), pos(-1, 0), pos(1, 0), pos(0, -1)]
-const key = (p: Point) => p.y * 32 + p.x
-const same = (a: Point, b: Point) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6
-// Rotating to the local grid can move an exact half-tile by a few ulps.
-const tileOf = (p: Point) => pos(Math.round(p.x + 1e-8), Math.round(p.y + 1e-8))
-const solid = (m: Match, s: Side) =>
-  m.towers.filter((t) => t.side === s && t.kind !== 'poop').map((t) => t.pos)
 export function segmentDistance(p: Point, a: Point, b: Point) {
   const dx = b.x - a.x,
     dy = b.y - a.y
   const k = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
   return Math.hypot(p.x - a.x - k * dx, p.y - a.y - k * dy)
 }
-// All searches use coordinates relative to the defender. Ties are resolved
-// forward, left, right, back, even for the player looking south.
-function bfs(start: Point, goal: (p: Point) => boolean, open: (p: Point) => boolean) {
-  if (!open(start)) return null
-  const q = [start]
-  const parent = new Map<number, Point | null>([[key(start), null]])
-  for (let i = 0; i < q.length; i++) {
-    const p = q[i]
-    if (goal(p)) {
-      const result: Point[] = []
-      for (let node: Point | null = p; node; node = parent.get(key(node))!) result.push(node)
-      return result.reverse()
-    }
-    for (const d of directions) {
-      const to = pos(p.x + d.x, p.y + d.y)
-      if (parent.has(key(to)) || !open(to)) continue
-      parent.set(key(to), p)
-      q.push(to)
-    }
-  }
-  return null
-}
-function lane(p: Point) {
-  if (p.y === 7 || p.y === 13) return p.x === 0
-  return Math.abs(p.x) <= 1 && p.y >= 8 && p.y <= 12
-}
-export function gardenRoute(
-  m: Match,
-  s: Side,
-  from = gate(s, m.players.length),
-  extra?: Point,
-  end = chair(s, m.players.length),
-): Point[] | null {
-  const walls = new Set(solid(m, s).map((t) => key(tileOf(local(s, t, m.players.length)))))
-  if (extra) walls.add(key(tileOf(local(s, extra, m.players.length))))
-  const origin = local(s, from, m.players.length)
-  const target = tileOf(local(s, end, m.players.length))
-  const path = bfs(
-    tileOf(origin),
-    (p) => same(p, target),
-    (p) => lane(p) && !walls.has(key(p)),
-  )
-  if (!path) return null
-  if (path.length > 1 && segmentDistance(origin, path[0], path[1]) < 1e-6) path.shift()
-  else if (same(origin, path[0])) path.shift()
-  return path.map((p) => world(s, p, m.players.length))
-}
-export function parkRoute(s: Side, from: Point, n = 2) {
-  if (n > 2) {
-    const inner = local(s, from, n)
-    // A dog pulled sideways just outside the gate must not go all the way
-    // back to the middle of the park. Other starting sectors still visit it.
-    return inner.y > 0 && Math.abs(inner.x) <= halfWidth(n, inner.y) + 1e-8
-      ? [gate(s, n)]
-      : [pos(0, 0), gate(s, n)]
-  }
-  // The two directions follow lanes on opposite sides of the drinking statue.
-  const vias = [at(s, 0, -5), at(s, -0.94, -2.5), at(s, -0.94, 2.5), at(s, 0, 5), gate(s)]
-  return vias.filter((p) => sign(s) * (p.y - from.y) > 0 || same(p, gate(s)))
-}
-export function routeDog(m: Match, d: Dog) {
-  d.path = d.yard
-    ? (gardenRoute(m, d.defender, d.pos) ?? [])
-    : parkRoute(d.defender, d.pos, m.players.length)
-}
-export function pathLength(from: Point, path: Point[]) {
-  let length = 0
-  let previous = from
-  for (const p of path) {
-    length += dist(previous, p)
-    previous = p
-  }
-  return length
-}
-export function distanceLeft(d: Dog, yardLength = 6) {
-  return pathLength(d.pos, d.path) + (d.yard ? 0 : yardLength)
+
+const solid = (m: Match) => m.towers.filter((t) => t.kind !== 'poop').map((t) => t.pos)
+const epsilon = 1e-8
+function throughGate(a: Point, b: Point, plot: Side, n: number) {
+  const u = local(plot, a, n),
+    v = local(plot, b, n)
+  if (u.y <= 7 + epsilon && v.y <= 7 + epsilon) return true
+  if (u.y > 7 + epsilon && v.y > 7 + epsilon) return true
+  const fraction = (7 - u.y) / (v.y - u.y)
+  return Math.abs(u.x + (v.x - u.x) * fraction) <= B.steer.gateWidth + epsilon
 }
 
-// One throw has one destination. A dog still in the park enters through the
-// gate even when the ball lands inside a garden with a winding path.
-export function pathToBall(m: Match, d: Dog, to: Point): Point[] | null {
-  const side = d.defender,
-    n = m.players.length
-  if (!inYard(side, to, n)) return d.yard ? null : [to]
-  const start = d.yard ? d.pos : gate(side, n)
-  const path = gardenRoute(m, side, start, undefined, to)
-  if (!path || d.yard) return path
-  return [...parkRoute(side, d.pos, n), ...path]
-}
-
-export function ballTiles(m: Match, d: Dog): Point[] {
-  const s = d.defender,
-    n = m.players.length
-  const here = tileOf(local(s, d.pos, n))
-  const route = [here, ...d.path.map((p) => tileOf(local(s, p, n)))]
-  const seen = new Set(route.map(key))
-  const tiles: Point[] = []
-  const main = (gardenRoute(m, s) ?? []).map((p) => tileOf(local(s, p, n)))
-  for (const p of main) seen.add(key(p))
-  if (!d.yard) {
-    for (const x of [-1, 1]) tiles.push(at(s, x, clamp(here.y, 5, 6), n))
-    route.push(...main)
-  }
-  // Only adjoining tiles qualify, including the inside of a bend in the lane.
-  // Never throw onto the gate or chair; pathToBall checks walls and connectivity.
-  for (const p of route) {
-    for (const dir of directions) {
-      const next = pos(p.x + dir.x, p.y + dir.y)
-      if (!lane(next) || next.y === 7 || next.y === 13 || seen.has(key(next))) continue
-      seen.add(key(next))
-      tiles.push(world(s, next, n))
-    }
-  }
-  return tiles
-}
-
-export function replanDisplaced(m: Match, d: Dog) {
-  routeDog(m, d)
-  const target = d.lurePath.at(-1)
-  if (target && d.lure > m.tick) d.lurePath = pathToBall(m, d, target) ?? []
-}
-export function checkBuild(m: Match, s: Side, input: Point, kind: Defence): Reason | Point {
+// Validate the entire segment for dashes as well as stick movement. A valid
+// destination alone is not enough to let a dog jump the fence.
+export function clearSegment(m: Match, s: Side, from: Point, to: Point) {
+  if (!accessible(m, s, to)) return false
   const n = m.players.length
-  const tile = local(s, input, n)
-  const slot = SLOTS.find((p) => same(tile, p))
-  if (!slot) return 'invalid'
-  // Only the canonical grid position affects collisions and tower ranges.
-  const point = world(s, slot, n)
-  if (m.towers.some((t) => same(t.pos, point))) return 'occupied'
-  const here = (p: Point) => {
-    const v = local(s, pos(p.x - point.x, p.y - point.y), m.players.length)
-    return Math.abs(v.x) <= 0.500001 && Math.abs(v.y) <= 0.500001
+  const a = district(from, n),
+    b = district(to, n)
+  if (a !== b) {
+    if (a >= 0 && !throughGate(from, to, a, n)) return false
+    if (b >= 0 && !throughGate(from, to, b, n)) return false
+    if (a >= 0 && b >= 0 && n > 2) return false
   }
-  if (
-    m.players.some((p) => p.outAt === null && p.hero.hp > 0 && here(p.hero.pos)) ||
-    m.dogs.some((d) => d.hp > 0 && here(d.pos))
+  return !m.towers.some(
+    (t) => t.kind !== 'poop' && segmentDistance(t.pos, from, to) < B.placement.clearance - epsilon,
   )
-    return 'dog'
-  const wall = kind === 'poop' ? undefined : point
-  if (!gardenRoute(m, s, gate(s, m.players.length), wall)) return 'blocked'
-  if (wall) {
-    // Dogs can overlap. A whole pack on one tile shares its escape route.
-    const checked = new Set<number>()
-    for (const d of m.dogs) {
-      if (d.hp <= 0 || d.defender !== s || !d.yard) continue
-      const current = key(tileOf(local(s, d.pos, n)))
-      if (checked.has(current)) continue
-      if (!gardenRoute(m, s, d.pos, wall)) return 'trapped'
-      checked.add(current)
-    }
-    const h = m.players[s].hero
-    if (h.hp > 0 && !walkRoute(m, s, h.pos, gate(s, m.players.length), wall)) return 'trapped'
-  }
-  return point
 }
-export function canBuild(m: Match, s: Side, input: Point, kind: Defence): Reason | null {
+
+// Inside a convex part of the map, use a small visibility graph only if the
+// straight line hits a defence. The eight offsets are relative to that plot.
+function leg(
+  from: Point,
+  to: Point,
+  zone: number,
+  n: number,
+  walls: Point[],
+  side: Side,
+): Point[] | null {
+  const clear = (a: Point, b: Point) =>
+    !walls.some((p) => segmentDistance(p, a, b) < B.placement.clearance - epsilon)
+  if (clear(from, to)) return [to]
+  if (!clear(to, to)) return null
+  const points = [from, to]
+  for (const wall of walls) {
+    if (district(wall, n) !== zone) continue
+    for (let i = 0; i < 8; i++) {
+      const v = world(
+        zone < 0 ? side : zone,
+        pos(Math.sin((i * Math.PI) / 4) * 0.54, Math.cos((i * Math.PI) / 4) * 0.54),
+        n,
+      )
+      const q = pos(wall.x + v.x, wall.y + v.y)
+      if (district(q, n) === zone && clear(q, q)) points.push(q)
+    }
+  }
+  const costs = points.map(() => Infinity),
+    parents = points.map(() => -1),
+    done = new Set<number>()
+  costs[0] = 0
+  for (;;) {
+    let best = -1,
+      score = Infinity
+    for (let i = 0; i < points.length; i++) {
+      if (done.has(i)) continue
+      const next = costs[i] + dist(points[i], to)
+      if (next < score - epsilon) {
+        best = i
+        score = next
+      }
+    }
+    if (best < 0) return null
+    if (best === 1) {
+      const path: Point[] = []
+      for (let i = 1; i > 0; i = parents[i]) path.push(points[i])
+      return path.reverse()
+    }
+    done.add(best)
+    const p = points[best]
+    for (let j = 1; j < points.length; j++) {
+      if (done.has(j)) continue
+      const cost = costs[best] + dist(p, points[j])
+      if (cost < costs[j] - epsilon && clear(p, points[j])) {
+        costs[j] = cost
+        parents[j] = best
+      }
+    }
+  }
+}
+
+export function walkRoute(m: Match, s: Side, from: Point, to: Point): Point[] | null {
+  const n = m.players.length
+  if (!accessible(m, s, to)) return null
+  const a = district(from, n),
+    b = district(to, n)
+  const walls = solid(m)
+  if (a === b) return leg(from, to, a, n, walls, s)
+  const way: Point[] = []
+  let start = from
+  if (a >= 0) {
+    const exit = gate(a, n)
+    const road = leg(from, exit, a, n, walls, s)
+    if (!road) return null
+    way.push(...road)
+    start = exit
+  }
+  const end = b < 0 ? to : gate(b, n)
+  const park = leg(start, end, -1, n, walls, s)
+  if (!park) return null
+  way.push(...park)
+  if (b >= 0) {
+    const enter = leg(end, to, b, n, walls, s)
+    if (!enter) return null
+    way.push(...enter)
+  }
+  return way
+}
+
+// Slide along a boundary instead of losing the whole movement vector. Near
+// a gate, guide slightly off-centre thumbs into its narrow opening.
+export function steeringStep(m: Match, s: Side, from: Point, delta: Point): Point {
+  const target = pos(from.x + delta.x, from.y + delta.y)
+  if (clearSegment(m, s, from, target)) return target
+  const n = m.players.length
+  const plot = district(from, n)
+  const nearest =
+    plot >= 0 ? plot : (Math.round((Math.atan2(from.x, from.y) * n) / (2 * Math.PI)) + n) % n
+  const p = local(nearest, from, n),
+    v = local(nearest, delta, n)
+  const across = (p.y <= 7 && v.y > 0) || (p.y > 7 && v.y < 0)
+  // In a full park the sides converge before the front fence. Slide along
+  // that taper too, so pressing forward from the kennel reaches the exit.
+  const taper = plot >= 0 && v.y < 0 && Math.abs(p.x + v.x) > halfWidth(n, p.y + v.y)
+  const rim = plot === -1 && n > 2 && Math.hypot(p.x, p.y) >= 6.7
+  if (
+    across &&
+    (Math.abs(p.y - 7) < 0.35 || taper || rim) &&
+    (Math.abs(p.x) < 1.5 || Math.abs(v.x) < Math.abs(v.y) * 0.3 || p.x * v.x < 0) &&
+    accessible(m, s, at(nearest, 0, 7.2, n)) &&
+    Math.abs(p.x) > B.steer.gateWidth
+  ) {
+    const towards = at(nearest, p.x - Math.sign(p.x) * Math.abs(v.y), p.y, n)
+    if (clearSegment(m, s, from, towards)) return towards
+  }
+  const options = [pos(v.x, 0), pos(0, v.y)]
+  if (Math.abs(v.y) > Math.abs(v.x)) options.reverse()
+  for (const a of options) {
+    if (Math.hypot(a.x, a.y) < epsilon) continue
+    const q = at(nearest, p.x + a.x, p.y + a.y, n)
+    if (clearSegment(m, s, from, q)) return q
+  }
+  return from
+}
+
+export function checkBuild(m: Match, s: Side, input: Point, kind: Defence): Reason | Point {
+  if (kind === 'poop') return 'invalid'
+  const n = m.players.length
+  const zone = district(input, n)
+  const q = local(s, input, n)
+  if (zone === s) {
+    if (q.y < 7.7 || q.y > 13.45 || Math.abs(q.x) > halfWidth(n, q.y) - 0.58) return 'invalid'
+    if (
+      [bed(s, n), bowl(s, n), chair(s, n), grillSpot(s, n)].some((p) => dist(p, input) < 1.1) ||
+      dist(prankSpot('dig', s, n), input) < 0.66
+    )
+      return 'occupied'
+  } else if (zone === -1) {
+    if (
+      !m.places.some(
+        (p) => allied(m, s, p.owner) && p.kind !== 'lamp' && dist(p.pos, input) <= B.mark.reach,
+      )
+    )
+      return 'invalid'
+    if (
+      m.places.some((o) => dist(o.pos, input) < 1.1) ||
+      m.players.some((_, i) => dist(gate(i, n), input) < 1.5 || dist(spout(i, n), input) < 1.1)
+    )
+      return 'occupied'
+  } else return 'invalid'
+  if (m.towers.some((t) => dist(t.pos, input) < B.placement.spacing)) return 'occupied'
+  if (m.players.some((p) => p.outAt === null && p.hero.hp > 0 && dist(p.hero.pos, input) < 0.7))
+    return 'dog'
+  if (m.towers.filter((t) => t.side === s && t.kind !== 'poop').length >= B.placement.max) return 'limit'
+  return { ...input }
+}
+export const canBuild = (m: Match, s: Side, input: Point, kind: Defence): Reason | null => {
   const result = checkBuild(m, s, input, kind)
   return typeof result === 'string' ? result : null
 }
-export function replan(m: Match, s: Side) {
-  for (const d of m.dogs) {
-    if (d.defender === s && (d.yard || d.lure > m.tick)) replanDisplaced(m, d)
-  }
-  const h = m.players[s].hero
-  const dest = h.path.at(-1)
-  if (dest) {
-    const next = walkRoute(m, s, h.pos, dest)
-    h.path = next ?? []
-    if (!next) {
+export function replan(m: Match) {
+  for (const { hero: h } of m.players) {
+    const dest = h.path.at(-1)
+    if (!dest) continue
+    const path = walkRoute(m, h.id, h.pos, dest)
+    h.path = path ?? []
+    if (!path) {
       h.intent = { type: 'idle' }
       h.focus = 0
     }
   }
-}
-export function clearSegment(m: Match, s: Side, from: Point, to: Point) {
-  return accessible(m, s, to) && !solid(m, s).some((p) => segmentDistance(p, from, to) < 0.49)
-}
-export function walkRoute(m: Match, s: Side, from: Point, to: Point, extra?: Point): Point[] | null {
-  if (!accessible(m, s, to)) return null
-  const walls = solid(m, s)
-  if (extra) walls.push(extra)
-  const n = m.players.length
-  const clear = (a: Point, b: Point) => {
-    if (walls.some((p) => segmentDistance(p, a, b) < 0.49)) return false
-    if (n > 2) {
-      const steps = Math.ceil(dist(a, b) * 3)
-      for (let i = 1; i < steps; i++)
-        if (!accessible(m, s, pos(a.x + ((b.x - a.x) * i) / steps, a.y + ((b.y - a.y) * i) / steps)))
-          return false
-    }
-    return true
-  }
-  if (clear(from, to)) return [to]
-  if (!clear(to, to)) return null
-  const start = tileOf(local(s, from, n))
-  const open = (p: Point) =>
-    accessible(m, s, world(s, p, n)) && !walls.some((w) => same(w, world(s, p, n)))
-  // Find a reachable integer waypoint from a fractional position next to a wall.
-  const first = [start, ...directions.map((d) => pos(start.x + d.x, start.y + d.y))].find(
-    (p) => open(p) && clear(from, world(s, p, n)),
-  )
-  if (!first) return null
-  const path = bfs(first, (p) => clear(world(s, p, n), to), open)
-  if (!path) return null
-  const result: Point[] = []
-  let last = from
-  for (let i = 1; i < path.length; i++) {
-    if (!clear(last, world(s, path[i], n))) {
-      last = world(s, path[i - 1], n)
-      result.push(last)
-    }
-  }
-  if (!clear(last, to)) result.push(world(s, path.at(-1)!, n))
-  result.push(to)
-  return result
 }

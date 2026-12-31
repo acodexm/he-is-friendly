@@ -11,7 +11,6 @@ import {
 import {
   B,
   advance,
-  at,
   basicAttack,
   bed,
   command,
@@ -19,11 +18,10 @@ import {
   damage,
   dist,
   gainXp,
-  gardenRoute,
+  lampFor,
   gate,
   newHero,
   pos,
-  spawn,
   speed,
   spout,
   step,
@@ -71,10 +69,9 @@ test('Zdolności wymagają otwartej bramy, poprawnego celu, poziomu i energii. O
   reject(m, { ...q, target: 1, to: h.pos }, 'target')
   reject(m, { ...w, to: h.pos }, 'target')
   reject(m, r, 'level')
-  const mine = spawn(m, 1, 'york', false, 0)
-  mine.pos = pos(0, 0.5)
-  reject(m, { ...q, target: mine.id }, 'target')
-  const far = spawn(m, 0, 'york')
+  const far = m.players[1].hero
+  reject(m, { ...q, target: far.id }, 'target')
+  far.pos = pos(0, 6)
   reject(m, { ...q, target: far.id }, 'range')
   gainXp(m, 0, 499)
   reject(m, r, 'level')
@@ -97,86 +94,91 @@ test('Ułamkowe przyrosty przy budzie odblokowują zdolność dokładnie w chwil
   const m = game(),
     p = m.players[0]
   p.perks.push('fit')
-  p.hero.energy = 13
+  p.hero.energy = 12
   advance(m, ticks(0.5))
   assert.equal(p.hero.energy, 20)
-  const d = spawn(m, 0, 'bulldog')
+  const d = m.players[1].hero
+  lampFor(m, 0).owner = 1
   d.pos = pos(-1, 11)
   assert.equal(command(m, 0, { ...q, target: d.id }), null)
   assert.equal(p.hero.energy, 0)
   d.hp = 1
   for (let i = 0; i < 10; i++) damage(m, d, 0.1, 0)
   assert.equal(d.hp, 0)
-  assert.equal(p.xp, B.xp.defence)
+  assert.equal(p.xp, B.xp.hero)
 })
 
 test('Labrador łączy ugryzienie z pasywnym leczeniem tylko przy własnym dobiciu', () => {
+  const m = game('lab', 'chi', 3),
+    [a, b, c] = m.players.map((p) => p.hero)
+  a.hp = 100
+  a.pos = pos(0, 0)
+  b.pos = pos(0.3, 1)
+  b.hp = 40
+  assert.equal(command(m, 0, { ...q, target: b.id }), null)
+  assert.equal(b.hp, 0)
+  assert.equal(a.hp, 130)
+  assert.equal(m.players[0].xp, 50)
+  damage(m, b, 100, 0, true)
+  assert.equal(a.hp, 130)
+  damage(m, c, 200, 0)
+  assert.equal(m.players[0].level, 2)
+  assert.equal(a.hp, 130 + B.xp.hp)
+})
+test('Przechodzące psy się nie gryzą. Jedno polecenie to jedno ugryzienie i krótki pościg', () => {
   const m = game(),
-    p = m.players[0],
-    h = p.hero
-  h.pos = pos(0, 5)
-  h.hp = 100
-  const puppy = spawn(m, 0, 'puppy')
-  assert.equal(command(m, 0, { ...q, target: puppy.id }), null)
-  assert.equal(h.hp, 130)
-  assert.equal(p.xp, 10)
-  assert.equal(h.energy, 80)
-  assert.equal(h.readyAt.q, m.tick + ticks(6))
-  assert.equal(puppy.hp, 0)
-  damage(m, puppy, 100, 0, true)
-  assert.equal(h.hp, 130)
-  const towerKill = spawn(m, 0, 'puppy')
-  damage(m, towerKill, 100, 0)
-  assert.equal(h.hp, 130)
-  assert.equal(p.xp, 20)
-  advance(m, ticks(6) - 1)
-  h.pos = pos(0, 5.25)
-  const lab = spawn(m, 0, 'lab')
-  reject(m, { ...q, target: lab.id }, 'skill')
-  step(m)
-  assert.equal(command(m, 0, { ...q, target: lab.id }), null)
-  assert.equal(lab.hp, 90)
-  assert.equal(h.hp, 150)
-  matchSchema.parse(m)
+    [a, b] = m.players.map((p) => p.hero)
+  a.pos = pos(1, 1)
+  b.pos = pos(1, 2)
+  advance(m, ticks(8))
+  assert.equal(b.hp, b.maxHp)
+  assert.equal(a.hp, a.maxHp)
+  assert.equal(command(m, 0, { type: 'attack', target: 1 }), null)
+  advance(m, ticks(8))
+  assert.equal(b.hp, b.maxHp - 25)
+  assert.equal(a.intent.type, 'idle')
+  assert.equal(a.hp, a.maxHp)
+  b.pos = pos(1, 5)
+  reject(m, { type: 'attack', target: 1 }, 'range')
+  b.pos = pos(1, 3.8)
+  assert.equal(command(m, 0, { type: 'attack', target: 1 }), null)
+  advance(m, ticks(1))
+  assert.equal(b.hp, b.maxHp - 50)
+  assert.ok(dist(a.pos, b.pos) <= B.combat.range + 1e-8)
 })
 
-test('Tarzanko przesuwa tylko wrogów na drodze, nie przekracza ścian i nie więzi psów', () => {
-  const m = game(),
-    a = m.players[0].hero,
-    b = m.players[1].hero
+test('Tarzanko odpycha tylko rywali na drodze. Płot i budowle zatrzymują psa, także przy doskoku', () => {
+  const m = game('lab', 'lab', 3),
+    [a, b, c] = m.players.map((p) => p.hero)
   a.pos = pos(0, 0)
-  b.pos = pos(0, -2)
-  const incoming = spawn(m, 0, 'bulldog', false, 1),
-    outgoing = spawn(m, 1, 'bulldog', false, 0)
-  incoming.pos = pos(0.7, -1)
-  outgoing.pos = pos(-0.2, -1)
-  assert.equal(command(m, 0, { ...w, to: pos(0, -10) }), null)
-  assert.deepEqual(a.pos, pos(0, -3))
-  assert.deepEqual(b.pos, pos(0, -3))
-  assert.deepEqual(incoming.pos, pos(0.7, -2))
-  assert.deepEqual(outgoing.pos, pos(-0.2, -1))
-  assert.equal(a.energy, 70)
-  assert.equal(a.readyAt.w, m.tick + ticks(10))
-  assert.ok(incoming.path.length)
-  for (const n of [2, 3, 7, 10]) {
-    const m = game('chi', 'lab', n),
-      s = n - 1,
-      h = m.players[s].hero
-    const wall = at(s, 1, 9, n)
-    assert.equal(command(m, s, { type: 'build', kind: 'water', at: wall }), null)
-    h.pos = at(s, 1, 7, n)
-    const d = spawn(m, s, 'bulldog')
-    d.pos = at(s, 1, 8, n)
-    assert.equal(command(m, s, { ...w, to: at(s, 1, 12, n) }), null)
-    assert.ok(dist(h.pos, wall) >= 0.49 && dist(h.pos, wall) < 0.491)
-    assert.ok(dist(d.pos, wall) >= 0.49)
-    assert.ok(gardenRoute(m, s, d.pos)?.length)
-    advance(m, ticks(10))
-    assert.ok(!m.dogs.includes(d))
-    matchSchema.parse(m)
+  b.pos = pos(1, 0)
+  c.pos = pos(1, 0.92)
+  assert.equal(command(m, 0, { ...w, to: pos(5, 0) }), null)
+  assert.deepEqual(a.pos, pos(3, 0))
+  assert.deepEqual(b.pos, pos(2, 0))
+  assert.deepEqual(c.pos, pos(1, 0.92))
+  for (const size of [2, 6, 10]) {
+    const f = game('lab', 'lab', size),
+      h = f.players[0].hero
+    h.pos = pos(1.55, 7.8)
+    assert.equal(command(f, 0, { ...w, to: pos(1.55, 5) }), null)
+    assert.ok(h.pos.y >= 7 - 1e-6)
+    const z = game('chi', 'lab', size),
+      [p, t] = z.players.map((o) => o.hero)
+    p.pos = pos(0, 7.8)
+    t.pos = pos(0, 6.8)
+    reject(z, { type: 'attack', target: 1 }, 'target')
+    reject(z, { ...q, target: 1 }, 'target')
+    lampFor(z, 0).owner = 1
+    t.pos = pos(0, 10.8)
+    assert.equal(command(z, 0, { type: 'build', kind: 'ball', at: pos(0, 9) }), null)
+    reject(z, { ...q, target: 1 }, 'blocked')
+    z.players[0].hero = newHero(0, 'lab', 'thief', size)
+    z.players[0].hero.pos = p.pos
+    assert.equal(command(z, 0, { ...w, to: t.pos }), null)
+    near(Math.round(z.players[0].hero.pos.y * 100) / 100, 9 - B.placement.clearance)
   }
 })
-
 test('Lodówka daje pełne osiem sekund leczenia i sumuje bonusy względem bazy', () => {
   const m = game(),
     p = m.players[0],
@@ -211,32 +213,26 @@ test('Chihuahua doskakuje na trzy pola. Napoleon działa tylko przeciw większem
   assert.equal(b.hp, 210)
   const attack = B.heroes.chi.attack
   near(basicAttack(m, 0, b), attack * 1.2)
-  near(basicAttack(m, 0, spawn(m, 0, 'puppy')), attack)
-  near(basicAttack(m, 0, spawn(m, 0, 'bulldog')), attack * 1.2)
+  near(basicAttack(m, 0, newHero(1, 'chi', 'thief')), attack)
 })
 
-test('Darcie mordy ogłusza pobliskich wrogów. Husky skraca kontrolę o połowę, rekruci mają odporność', () => {
-  const m = game('chi', 'husky'),
-    a = m.players[0].hero,
-    b = m.players[1].hero
-  a.pos = pos(0, 5)
-  reject(m, w, 'target')
-  b.pos = pos(0, 3)
-  const d = spawn(m, 0, 'puppy'),
-    immune = spawn(m, 0, 'puppy')
-  immune.immune = m.tick + ticks(1)
-  const away = spawn(m, 0, 'puppy')
-  away.pos = pos(0, 7.01)
+test('Darcie mordy ogłusza pobliskich wrogów. Husky skraca kontrolę o połowę, po ataku jest czas na reakcję', () => {
+  const m = game('chi', 'lab', 4)
+  m.players[1].hero = newHero(1, 'husky', 'thief', 4)
+  const [a, b, c, d] = m.players.map((p) => p.hero)
+  a.pos = pos(0, 0)
+  b.pos = pos(0, 1.9)
+  c.pos = pos(0, -2)
+  d.pos = pos(2.01, 0)
   assert.equal(command(m, 0, w), null)
-  assert.equal(a.energy, 70)
   assert.equal(b.stun, m.tick + ticks(0.5))
-  assert.equal(d.stun, m.tick + ticks(1))
-  assert.equal(d.immune, d.stun + ticks(3))
-  assert.equal(immune.stun, 0)
-  assert.equal(away.stun, 0)
-  assert.equal(command(m, 1, w), 'stun')
-  advance(m, ticks(0.5))
-  assert.equal(command(m, 1, w), null)
+  assert.equal(c.stun, m.tick + ticks(1))
+  assert.equal(d.stun, 0)
+  advance(m, ticks(1))
+  a.readyAt.w = 0
+  reject(m, w, 'target')
+  advance(m, ticks(5))
+  assert.equal(command(m, 0, w), null)
 })
 
 test('Demon podwaja częstotliwość już od trwającej przerwy i traci niewykorzystaną osłonę po 6 s', () => {
@@ -255,9 +251,10 @@ test('Demon podwaja częstotliwość już od trwającej przerwy i traci niewykor
   const b = m.players[1].hero
   b.pos = pos(1, 0)
   b.attackAt = m.tick + ticks(20)
+  assert.equal(command(m, 0, { type: 'attack', target: 1 }), null)
   advance(m, ticks(0.5))
   assert.equal(h.attacked, m.tick)
-  assert.equal(h.attackAt, m.tick + ticks(0.5))
+  assert.equal(h.attackAt, m.tick + ticks(B.combat.delay / 2))
   b.pos = bed(1)
   advance(m, ticks(5.5))
   assert.equal(h.shield, 0)
@@ -273,7 +270,7 @@ test('Demon podwaja częstotliwość już od trwającej przerwy i traci niewykor
 })
 
 test('Ałuuu obejmuje krawędź stożka 60° i 4 pola. Obrońca rasy husky odczuwa spowolnienie przez 1 s', () => {
-  const m = game('husky', 'husky'),
+  const m = game('husky', 'husky', 7),
     a = m.players[0].hero,
     b = m.players[1].hero
   a.pos = pos(0, 0)
@@ -286,8 +283,8 @@ test('Ałuuu obejmuje krawędź stożka 60° i 4 pola. Obrońca rasy husky odczu
     pos(2, 1.3),
     pos(4.01, 0),
     pos(-1, 0),
-  ].map((p) => {
-    const d = spawn(m, 0, 'bulldog', false, 1)
+  ].map((p, i) => {
+    const d = (m.players[i + 2].hero = newHero(i + 2, 'lab', 'thief', 7))
     d.pos = p
     return d
   })
@@ -326,23 +323,21 @@ test('Nie idę przerywa znakowanie, znosi obrażenia i powstrzymuje atak przez 2
   assert.equal(b.hp, b.maxHp)
   assert.deepEqual(a.pos, tree.pos)
   step(m)
+  assert.equal(a.hp, a.maxHp)
+  assert.equal(command(m, 0, { type: 'attack', target: 1 }), null)
+  assert.equal(command(m, 1, { type: 'attack', target: 0 }), null)
+  step(m)
   assert.equal(a.hp, a.maxHp - B.heroes.lab.attack)
   assert.equal(b.hp, b.maxHp - B.heroes.husky.attack)
 })
 
-test('Koncert osiedlowy dosięga bohaterów w dziesięciu ogrodach i tylko rekrutów atakujących rzucającego', () => {
+test('Koncert osiedlowy dosięga bohaterów w dziesięciu ogrodach z wyjątkiem odpornych', () => {
   const m = game('husky', 'lab', 10)
   gainXp(m, 0, 500)
-  const incoming = spawn(m, 0, 'york', false, 5),
-    outgoing = spawn(m, 5, 'york', false, 0)
-  const neutral = spawn(m, 0, 'puppy')
   m.players[9].hero.invulnerable = m.tick + ticks(2)
   assert.equal(command(m, 0, r), null)
   for (const player of m.players.slice(1, 9)) assert.equal(player.hero.stun, m.tick + ticks(1))
   assert.equal(m.players[9].hero.stun, 0)
-  assert.equal(incoming.stun, m.tick + ticks(3))
-  assert.equal(neutral.stun, m.tick + ticks(3))
-  assert.equal(outgoing.stun, 0)
   assert.equal(m.effects.filter((f) => f.kind === 'howl').length, 9)
   matchSchema.parse(m)
 })
@@ -366,7 +361,7 @@ test('Przy dystansie zaokrąglonym do zasięgu pościg kończy się atakiem. Jed
     ],
   )
   assert.equal(command(m, 0, { type: 'build', at: pos(1, 8), kind: 'water' }), null)
-  assert.equal(command(m, 1, { type: 'send', kind: 'puppy' }), null)
+  assert.equal(command(m, 1, { type: 'drop' }), 'rest')
   reject(m, w, 'rest')
   advance(m, ticks(8))
   for (const [s, p] of m.players.entries()) {
@@ -376,7 +371,7 @@ test('Przy dystansie zaokrąglonym do zasięgu pościg kończy się atakiem. Jed
   }
 })
 
-test('Wybrana fontanna działa po obrocie planszy, a licznik samouczka reaguje wyłącznie na drzewa', () => {
+test('Wybrana fontanna działa po obrocie planszy, a licznik oznaczeń uwzględnia wszystkie rodzaje punktów', () => {
   const m = game('lab', 'chi', 7),
     h = m.players[0].hero
   h.bladder = 0
@@ -384,7 +379,7 @@ test('Wybrana fontanna działa po obrocie planszy, a licznik samouczka reaguje w
   reject(m, { type: 'interact', target: 'bowl', fountainSide: 2 }, 'target')
   assert.equal(command(m, 0, { type: 'interact', target: 'fountain', fountainSide: 3 }), null)
   advance(m, ticks(11))
-  near(dist(h.pos, spout(3, 7)), 1)
+  near(dist(h.pos, spout(3, 7)), B.mark.range)
   assert.equal(h.bladder, h.bladderMax)
   for (const kind of ['hydrant', 'tree']) {
     const place = m.places.find((o) => o.kind === kind)!
@@ -392,7 +387,7 @@ test('Wybrana fontanna działa po obrocie planszy, a licznik samouczka reaguje w
     assert.equal(command(m, 0, { type: 'interact', target: place.id }), null)
     advance(m, ticks(2))
     assert.equal(place.owner, 0)
-    assert.equal(m.players[0].marks, kind === 'tree' ? 1 : 0)
+    assert.equal(m.players[0].marks, kind === 'tree' ? 2 : 1)
   }
 })
 
@@ -411,15 +406,13 @@ test('Powrót do budy przerywa ruch lub cios. Rywalizacja o obiekt wstrzymuje pr
   assert.equal(statue.owner, 0)
   const recall = { type: 'recall' } as const
   command(m, 0, recall)
-  advance(m, ticks(2))
-  damage(m, a, 1, 1)
-  assert.equal(a.focus, 0)
-  command(m, 0, recall)
   advance(m, ticks(1))
+  damage(m, a, 1, 1)
+  assert.equal(a.focus, ticks(1))
   command(m, 0, { type: 'move', to: pos(0, 2) })
   assert.equal(a.focus, 0)
   command(m, 0, recall)
-  advance(m, ticks(3) - 1)
+  advance(m, ticks(B.combat.recall) - 1)
   assert.notDeepEqual(a.pos, bed(0))
   step(m)
   assert.deepEqual(a.pos, bed(0))

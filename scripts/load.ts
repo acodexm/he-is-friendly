@@ -14,20 +14,50 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+// Optional equal teams, e.g. 3x3x3. Measure one network client and real
+// server-controlled teammates and opponents in each room.
+const formation = process.argv[process.argv[2] === 'child' ? 6 : 4] || ''
+const teams = formation.toLowerCase().split(/[x×]/).map(Number)
+const size = teams[0]
+const slots = size * teams.length
+if (
+  formation &&
+  (!Number.isInteger(size) ||
+    size < 2 ||
+    teams.length < 2 ||
+    teams.some((n) => n !== size) ||
+    slots > MAX_PLAYERS)
+)
+  throw Error('Podaj równe drużyny do 10 psów łącznie, np. 3x3, 4x4 lub 3x3x3.')
+const seats = formation ? 1 : MAX_PLAYERS
+
 class LoadRoom extends ParkRoom {
   override onJoin(client: Parameters<ParkRoom['onJoin']>[0], opts: unknown) {
     super.onJoin(client, opts)
-    if (this.game.players.length !== MAX_PLAYERS) return
+    if (this.game.players.length !== seats) return
     const m = this.game
+    if (formation) {
+      if (
+        command(m, 0, { type: 'format', lineup: { slots, size } }) ||
+        command(m, 0, { type: 'ready', breed: 'lab', trait: m.traits[0] }) ||
+        command(m, 0, { type: 'start' }) ||
+        m.players.filter((p) => p.bot).length !== slots - 1
+      )
+        throw Error('Nie udało się zebrać drużyn.')
+      advance(m, ticks(3))
+      this.publish()
+      return
+    }
     for (const p of m.players) command(m, p.hero.id, { type: 'ready', breed: 'lab', trait: m.traits[0] })
     advance(m, ticks(3))
     for (const p of m.players) {
       const s = p.hero.id
       command(m, s, { type: 'build', kind: 'water', at: at(s, 1, 10, MAX_PLAYERS) })
       command(m, s, { type: 'build', kind: 'water', at: at(s, -1, 9, MAX_PLAYERS) })
-      command(m, s, { type: 'build', kind: 'poop', at: at(s, 0, 9, MAX_PLAYERS) })
+      command(m, s, { type: 'drop' })
     }
-    advance(m, ticks(40))
+    if (m.towers.length !== 30) throw Error('Niepełny pokój')
+    advance(m, ticks(5))
     this.publish()
   }
 }
@@ -56,7 +86,7 @@ async function clients(url: string, rooms: number, duration: number) {
     lags: number[] = []
   async function group() {
     let code = ''
-    for (let i = 0; i < MAX_PLAYERS; i++) {
+    for (let i = 0; i < seats; i++) {
       const client = new Client(url),
         params = { name: 'Pies ' + i, v: VERSION }
       const room =
@@ -103,16 +133,17 @@ async function clients(url: string, rooms: number, duration: number) {
   const send = setInterval(() => {
     for (const c of conns) {
       const seq = ++c.seq
-      const cmd =
-        seq % 6 === 0
-          ? { type: 'send', kind: 'puppy', target: (c.id + 1) % MAX_PLAYERS }
-          : { type: 'move', to: at(c.id, 0, seq % 2 ? 7 : 4, MAX_PLAYERS) }
+      // Like a held joystick. Every 4 s the direction changes.
+      const cmd = {
+        type: 'steer',
+        direction: at(c.id, 0, Math.floor((seq - 1) / 20) % 2 ? 1 : -1, slots || MAX_PLAYERS),
+      }
       c.room.send('command', { v: VERSION, round: 1, seq, cmd })
       c.sent.set(seq, performance.now())
       commands++
     }
-    if (++n >= duration - 1) clearInterval(send)
-  }, 1000)
+    if (++n >= (duration - 1) * 5) clearInterval(send)
+  }, 200)
   await delay(duration * 1000)
   measuring = false
   clearInterval(send)
@@ -152,6 +183,7 @@ async function run(rooms: number, duration: number) {
       'http://127.0.0.1:' + a.port,
       String(Math.floor(rooms / workers) + Number(i < rooms % workers)),
       String(duration),
+      formation,
     ]),
   )
   try {
@@ -173,7 +205,9 @@ async function run(rooms: number, duration: number) {
       JSON.stringify({
         rooms,
         users: sum('users'),
+        ...(formation ? { formation, bots: rooms * (slots - 1) } : {}),
         duration,
+        inputsHz: 5,
         framesHz: +(sum('updates') / (duration * sum('users'))).toFixed(2),
         worstGroupP95Ms: max('p95'),
         worstGroupP99Ms: max('p99'),

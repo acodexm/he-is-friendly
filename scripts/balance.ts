@@ -1,237 +1,284 @@
 import assert from 'node:assert/strict'
+import { BREEDS, PRANKS, type Breed, type Command, type Match } from '@friendly/protocol'
 import {
-  BREEDS,
-  RECRUITS,
-  SIDES,
-  SKILLS,
-  type Breed,
-  type Match,
-  type Recruit,
-  type Side,
-} from '@friendly/protocol'
-import { B, HZ, at, command, createMatch, dist, step, ticks } from '@friendly/sim'
+  B,
+  HZ,
+  advance,
+  allied,
+  lineupName,
+  command,
+  createMatch,
+  dist,
+  hasTerritory,
+  lampFor,
+  newHero,
+  mayVisit,
+  step,
+  ticks,
+} from '@friendly/sim'
+
+import { objective, selectedRival } from '../apps/web/src/actions'
 
 const seedCount = Number(process.argv.slice(2).find((arg) => !arg.startsWith('-')) ?? 30)
-const json = process.argv.includes('--json')
 const firstSeed = Number(process.argv.find((arg) => arg.startsWith('--from='))?.split('=')[1] ?? 1)
-assert(
-  Number.isSafeInteger(firstSeed) && firstSeed > 0 && firstSeed + seedCount <= 2 ** 32,
-  'Nieprawidłowy zakres ziaren.',
+if (
+  !Number.isSafeInteger(seedCount) ||
+  seedCount < 1 ||
+  !Number.isSafeInteger(firstSeed) ||
+  firstSeed < 0
 )
-assert(Number.isSafeInteger(seedCount) && seedCount > 0, 'Podaj dodatnią liczbę ziaren.')
-const median = (series: number[]) => {
-  const sorted = [...series].sort((a, b) => a - b)
-  const middle = Math.floor(sorted.length / 2)
-  return Math.round((sorted[middle] + sorted[Math.floor((sorted.length - 1) / 2)]) * 500) / 1000
-}
-const duration = (t: number) => Math.round((t / HZ) * 1000) / 1000
-
-// Each seed runs twice with the same offers and event deck. Both breed AND
-// selected trait travel with the player when they switch seats.
-function duel(seed: number, flip: boolean) {
-  const m = createMatch(seed)
-  for (const s of SIDES) {
-    const offset = flip ? 1 - s : s
-    const breed = BREEDS[(seed - 1 + offset) % BREEDS.length]
-    assert.equal(command(m, s, { type: 'ready', breed, trait: m.traits[offset] }), null)
-    m.players[s].bot = true
-  }
+  throw Error('Podaj liczbę ziaren i opcjonalnie --from=N.')
+const seeds = Array.from({ length: seedCount }, (_, i) => firstSeed + i)
+function game(seed: number, breed: Breed, both = false) {
+  const m = createMatch(seed, ['Figa', 'Burek'], [both, true])
+  if (both) m.players[0].hero = newHero(0, breed, m.players[0].hero.trait)
+  else assert.equal(command(m, 0, { type: 'ready', breed, trait: m.traits[0] }), null)
+  advance(m, ticks(B.countdown))
   return m
 }
-function observe(m: Match) {
-  const births = new Map<number, number>()
-  const sent = Object.fromEntries(RECRUITS.map((k) => [k, 0])) as Record<Recruit, number>
-  const casts = { q: 0, w: 0, r: 0 }
-  const marks = m.players.map(() => 0)
-  const previous = m.players.map((p) => ({ ...p.hero.readyAt }))
-  const still = m.players.map((p) => ({ pos: p.hero.pos, tick: ticks(B.open) }))
-  let longestRun = 0,
-    stationary = 0,
-    drySpell = 0,
-    lastRaid = ticks(B.open)
-  let priorRaids = 0
-  const capped: (number | null)[] = [null, null]
-  for (let frame = 0; !m.result && frame <= ticks(B.limit + B.countdown); frame++) {
+
+// A novice makes one decision every four seconds, taking no perks, building
+// nothing and never biting or defending. There is no teleport or direct damage.
+function novice(m: Match, onlyBark: boolean) {
+  const [p, rival] = m.players
+  const h = p.hero
+  if (h.intent.type !== 'idle' || h.hp <= 0 || m.tick % ticks(4)) return
+  const play = (cmd: Command) => assert.equal(command(m, 0, cmd), null)
+  if (mayVisit(m, 0, 1)) {
+    play({ type: 'prank', target: 1, kind: onlyBark ? 'bark' : PRANKS[p.raids % 3] })
+  } else if (h.bladder < B.mark.cost) {
+    play({ type: 'interact', target: 'fountain' })
+  } else if (!hasTerritory(m, 0)) {
+    const point = m.places
+      .filter((o) => o.kind !== 'lamp')
+      .sort((a, b) => dist(h.pos, a.pos) - dist(h.pos, b.pos))[0]
+    play({ type: 'interact', target: point.id })
+  } else if (rival.guardedUntil <= m.tick) {
+    play({ type: 'interact', target: lampFor(m, 1).id })
+  }
+}
+function sample(seed: number, breed: Breed, strategy: 'idle' | 'mixed' | 'bark' | 'bot') {
+  const m = game(seed, breed, strategy === 'bot')
+  const [p, rival] = m.players
+  let first = Infinity,
+    minBreak = Infinity,
+    last = -Infinity,
+    hits = 0
+  while (!m.result) {
+    if (strategy === 'mixed' || strategy === 'bark') novice(m, strategy === 'bark')
     step(m)
-    if (m.tick < ticks(B.open)) continue
-    for (const event of m.effects)
-      if (event.tick === m.tick && event.kind === 'mark' && event.side !== null) marks[event.side]++
-    for (const d of m.dogs) {
-      if (!births.has(d.id)) {
-        births.set(d.id, m.tick)
-        if (!d.neutral) sent[d.kind]++
-      }
-      longestRun = Math.max(longestRun, m.tick - births.get(d.id)!)
+    if (p.hero.hit === m.tick) hits++
+    if (rival.lastRaid === m.tick) {
+      first = Math.min(first, m.tick)
+      minBreak = Math.min(minBreak, m.tick - last)
+      last = m.tick
     }
-    for (const s of SIDES) {
-      const p = m.players[s]
-      if (p.income >= B.economy.cap && capped[s] === null) capped[s] = m.tick
-      for (const key of SKILLS) {
-        if (previous[s][key] !== p.hero.readyAt[key]) {
-          if (p.hero.readyAt[key] > m.tick) casts[key]++
-          previous[s][key] = p.hero.readyAt[key]
+    assert.ok(m.tick <= ticks(B.limit))
+  }
+  if (strategy === 'idle') {
+    assert.equal(hits, 0)
+    assert.ok(first >= ticks(B.bot.firstVisit))
+    assert.ok(minBreak >= ticks(B.bot.break))
+  }
+  return {
+    seed,
+    breed,
+    seconds: m.tick / HZ,
+    winner: m.result.winner,
+    patience: p.patience,
+    raids: p.raids,
+    hits,
+    first: first / HZ,
+    break: minBreak / HZ,
+  }
+}
+type Result = ReturnType<typeof sample>
+function stats(a: number[]) {
+  const values = a.filter(Number.isFinite).sort((a, b) => a - b)
+  return values.length
+    ? { min: values[0], median: values[Math.floor(values.length / 2)], max: values.at(-1) }
+    : null
+}
+function report(all: Result[]) {
+  const wins = all.filter((r) => r.winner === 0)
+  const draws = all.filter((r) => r.winner === null)
+  return {
+    matches: all.length,
+    wins: wins.length,
+    draws: draws.length,
+    losses: all.length - wins.length - draws.length,
+    byBreed: Object.fromEntries(BREEDS.map((b) => [b, wins.filter((r) => r.breed === b).length])),
+    seconds: stats(all.map((r) => r.seconds)),
+    firstVisitSeconds: stats(all.map((r) => r.first)),
+    visitGapSeconds: stats(all.map((r) => r.break)),
+    hpHits: stats(all.map((r) => r.hits)),
+    patience: stats(all.map((r) => r.patience)),
+    pranks: stats(all.map((r) => r.raids)),
+  }
+}
+function batch(strategy: Parameters<typeof sample>[2]) {
+  return report(seeds.flatMap((seed) => BREEDS.map((breed) => sample(seed, breed, strategy))))
+}
+const probes = process.argv.includes('--probes')
+  ? [3, 5, 7, 10].map((n) => {
+      const rounds = seeds.map((seed) => {
+        const m = createMatch(
+          seed,
+          Array.from({ length: n }, (_, i) => 'Pies ' + i),
+          Array(n).fill(true),
+        )
+        advance(m, ticks(B.countdown + B.limit))
+        assert.ok(m.result)
+        return {
+          duration: m.tick / HZ,
+          raids: m.players.reduce((sum, p) => sum + p.raids, 0),
+          draw: m.result.winner === null,
         }
+      })
+      return {
+        n,
+        matches: rounds.length,
+        seconds: stats(rounds.map((r) => r.duration)),
+        raids: stats(rounds.map((r) => r.raids)),
+        draws: rounds.filter((r) => r.draw).length,
       }
-      if (p.hero.hp <= 0 || dist(still[s].pos, p.hero.pos) > 0.2) {
-        still[s] = { pos: p.hero.pos, tick: m.tick }
-      }
-      stationary = Math.max(stationary, m.tick - still[s].tick)
+    })
+  : undefined
+// Use the very same suggested action as the large yellow pad. The player
+// decides only once every four seconds, without skills, perks or buildings.
+function party(seed: number, size: number, slots: number, idle: boolean) {
+  const m = createMatch(seed, ['Figa'], [], 1, 10)
+  const p = m.players[0]
+  const play = (cmd: Command) => assert.equal(command(m, 0, cmd), null)
+  play({ type: 'format', lineup: { size, slots } })
+  play({ type: 'ready', breed: BREEDS[seed % 3], trait: m.traits[0] })
+  play({ type: 'start' })
+  advance(m, ticks(B.countdown))
+  let target = -1,
+    first = Infinity,
+    last = -Infinity,
+    gap = Infinity
+  while (!m.result) {
+    const h = p.hero
+    if (
+      !idle &&
+      p.outAt === null &&
+      h.intent.type === 'idle' &&
+      h.hp > 0 &&
+      h.stun <= m.tick &&
+      m.tick % ticks(4) === 0
+    ) {
+      const t = selectedRival(m, 0, target)
+      const goal = objective({ match: m, side: 0 }, t)
+      if (goal.what === 'lamp') target = t
+      if (goal.what === 'prank') {
+        play({ type: 'prank', target: t, kind: PRANKS[p.raids % 3] })
+        target = -1
+      } else if (goal.cmd) play(goal.cmd)
     }
-    const raids = m.players[0].raids + m.players[1].raids
-    if (priorRaids !== raids) {
-      lastRaid = m.tick
-      priorRaids = raids
-    }
-    drySpell = Math.max(drySpell, m.tick - lastRaid)
-  }
-  assert(m.result, 'Mecz się nie zakończył')
-  assert(m.tick <= ticks(B.limit), 'Przekroczono limit czasu')
-  const winner = m.result.winner
-  return {
-    seed: m.seed,
-    seconds: duration(m.tick),
-    overtime: m.tick >= ticks(B.extra),
-    reason: m.result.reason,
-    winner,
-    breed: winner === null ? null : m.players[winner].hero.breed,
-    players: m.players.map((p, s) => ({
-      breed: p.hero.breed,
-      trait: p.hero.trait,
-      patience: p.patience,
-      level: p.level,
-      raids: p.raids,
-      marks: marks[s],
-      earned: p.earned,
-      maxIncomeAt: capped[s] === null ? null : duration(capped[s]!),
-      towers: m.towers.filter((t) => t.side === s).length,
-      upgraded: m.towers.filter((t) => t.side === s && t.up).length,
-    })),
-    sent,
-    casts,
-    longestRun: duration(longestRun),
-    stationary: duration(stationary),
-    drySpell: duration(drySpell),
-  }
-}
-type Game = ReturnType<typeof observe>
-function breedReport(games: Game[], breed: Breed) {
-  const played = games.filter((g) => g.players.some((p) => p.breed === breed))
-  const wins = played.filter((g) => g.breed === breed).length
-  const draws = played.filter((g) => g.winner === null).length
-  return { played: played.length, wins, losses: played.length - wins - draws, draws }
-}
-function report(games: Game[]) {
-  const lengths = games.map((g) => g.seconds)
-  const players = games.flatMap((g) => g.players)
-  const capped = players.flatMap((p) => (p.maxIncomeAt === null ? [] : [p.maxIncomeAt]))
-  const sum = (f: (g: Game) => number) => games.reduce((acc, g) => acc + f(g), 0)
-  const maximum = (f: (g: Game) => number) => Math.max(...games.map(f))
-  const wins = (s: Side | null) => games.filter((g) => g.winner === s).length
-  return {
-    config: B.version,
-    seeds: seedCount,
-    firstSeed,
-    games: games.length,
-    medianSeconds: median(lengths),
-    minSeconds: Math.min(...lengths),
-    maxSeconds: Math.max(...lengths),
-    draws: wins(null),
-    overtime: games.filter((g) => g.overtime).length,
-    beforeEight: games.filter((g) => g.seconds < 480).length,
-    timeLimit: games.filter((g) => g.reason === 'time').length,
-    winsBySeat: SIDES.map(wins),
-    reversedSameWinner: games.filter(
-      (g, i) => i % 2 === 0 && g.breed !== null && g.breed === games[i + 1].breed,
-    ).length,
-    breeds: Object.fromEntries(BREEDS.map((b) => [b, breedReport(games, b)])),
-    maxDogSeconds: maximum((g) => g.longestRun),
-    gamesWithoutRaids: games.filter((g) => g.players.every((p) => !p.raids)).length,
-    maxStationarySeconds: maximum((g) => g.stationary),
-    maxSecondsWithoutPlayerRaid: maximum((g) => g.drySpell),
-    sent: Object.fromEntries(RECRUITS.map((k) => [k, sum((g) => g.sent[k])])),
-    skills: Object.fromEntries(SKILLS.map((k) => [k, sum((g) => g.casts[k])])),
-    medians: {
-      level: median(players.map((p) => p.level)),
-      marks: median(players.map((p) => p.marks)),
-      raids: median(players.map((p) => p.raids)),
-      towers: median(players.map((p) => p.towers)),
-      maxIncomeAt: capped.length ? median(capped) : null,
-    },
-  }
-}
-// In separate stress trials replace one bot by a deliberately one-sided policy.
-// Both players use the same breed and trait, and only valid commands are issued.
-const probes = ['idle', 'puppies', 'fortress'] as const
-function probe(policy: (typeof probes)[number], seed: number, side: Side) {
-  const m = createMatch(seed)
-  for (const s of SIDES) {
-    assert.equal(
-      command(m, s, { type: 'ready', breed: BREEDS[(seed - 1) % BREEDS.length], trait: m.traits[0] }),
-      null,
-    )
-    m.players[s].bot = s !== side
-  }
-  const layout = [
-    ['water', 1, 9],
-    ['water', -1, 10],
-    ['granny', 1, 11],
-    ['cat', -1, 8],
-    ['water', 1, 10],
-  ] as const
-  for (let frame = 0; !m.result && frame <= ticks(B.limit + B.countdown); frame++) {
+    const before = p.patience
     step(m)
-    if (m.tick < 0 || m.result || m.tick % ticks(B.bot.each) || policy === 'idle') continue
-    const p = m.players[side]
-    if (p.choices.length) command(m, side, { type: 'perk', perk: p.choices[0] })
-    if (policy === 'puppies') {
-      if (m.tick >= ticks(B.open) && p.coins >= B.recruits.puppy.cost)
-        command(m, side, { type: 'send', kind: 'puppy' })
-    } else {
-      const towers = m.towers.filter((t) => t.side === side)
-      const next = layout[towers.length]
-      if (next) {
-        const [kind, x, y] = next
-        command(m, side, { type: 'build', kind, at: at(side, x, y) })
-      } else {
-        const basic = towers.find((t) => !t.up)
-        if (basic) command(m, side, { type: 'upgrade', id: basic.id })
-      }
+    if (p.patience < before) {
+      first = Math.min(first, m.tick)
+      gap = Math.min(gap, m.tick - last)
+      last = m.tick
     }
   }
-  assert(m.result)
+  assert.ok(first >= ticks(B.bot.firstVisit))
   return {
-    win: m.result.winner === side,
+    seconds: m.tick / HZ,
+    win: allied(m, 0, m.result.winner),
     draw: m.result.winner === null,
-    seconds: duration(m.tick),
-    timeLimit: m.result.reason === 'time',
+    pranks: p.raids,
+    first: first / HZ,
+    gap: gap / HZ,
+    exit: (p.outAt ?? m.tick) / HZ,
+    help: m.players.filter((d) => d.bot && p.team === d.team).reduce((sum, d) => sum + d.raids, 0),
   }
 }
-function investigate() {
-  const trials = Math.min(seedCount, 6)
-  return Object.fromEntries(
-    probes.map((policy) => {
-      const results = Array.from({ length: trials }, (_, i) =>
-        SIDES.map((side) => probe(policy, firstSeed + i, side)),
-      ).flat()
-      return [
-        policy,
-        {
-          games: results.length,
-          policyWins: results.filter((g) => g.win).length,
-          draws: results.filter((g) => g.draw).length,
-          timeLimit: results.filter((g) => g.timeLimit).length,
-          medianSeconds: median(results.map((g) => g.seconds)),
-        },
-      ]
-    }),
-  )
+function partyProbes(idle: boolean) {
+  return [
+    [2, 4],
+    [2, 6],
+    [3, 6],
+    [3, 9],
+    [4, 8],
+    [5, 10],
+    [1, 10],
+  ].map(([size, slots]) => {
+    const rounds = seeds.map((seed) => party(seed, size, slots, idle))
+    return {
+      format: lineupName({ size, slots }),
+      slots,
+      matches: rounds.length,
+      wins: rounds.filter((r) => r.win).length,
+      draws: rounds.filter((r) => r.draw).length,
+      seconds: stats(rounds.map((r) => r.seconds)),
+      firstVisitSeconds: stats(rounds.map((r) => r.first)),
+      visitGapSeconds: stats(rounds.map((r) => r.gap)),
+      personalSeconds: stats(rounds.map((r) => r.exit)),
+      pranks: stats(rounds.map((r) => r.pranks)),
+      allyPranks: stats(rounds.map((r) => r.help)),
+    }
+  })
 }
-const games: Game[] = []
-for (let seed = firstSeed; seed < firstSeed + seedCount; seed++) {
-  for (const flip of [false, true]) games.push(observe(duel(seed, flip)))
+function pairedBots() {
+  const wins: Record<Breed, number> = { lab: 0, chi: 0, husky: 0 }
+  const sides = [0, 0]
+  const durations: number[] = []
+  let draws = 0,
+    extra = 0,
+    timeLimit = 0,
+    noPrank = 0
+  for (const seed of seeds)
+    for (const [i, breed] of BREEDS.entries()) {
+      // The breed and trait move together. All other inputs, including the
+      // weather and random generator state, are identical across the pair.
+      for (const mirror of [0, 1]) {
+        const m = createMatch(seed, ['A', 'B'], [true, true])
+        const pair = [breed, BREEDS[(i + 1) % BREEDS.length]]
+        const traits = m.players.map((p) => p.hero.trait)
+        for (const side of [0, 1])
+          m.players[side].hero = newHero(side, pair[side ^ mirror], traits[side ^ mirror])
+        advance(m, ticks(B.countdown + B.limit))
+        assert.ok(m.result)
+        const winner = m.result.winner
+        if (winner === null) draws++
+        else {
+          wins[m.players[winner].hero.breed]++
+          sides[winner]++
+        }
+        durations.push(m.tick / HZ)
+        extra += Number(m.tick >= ticks(B.extra))
+        timeLimit += Number(m.result.reason === 'time')
+        noPrank += Number(m.players.some((p) => !p.raids))
+      }
+    }
+  return {
+    matches: durations.length,
+    seconds: stats(durations),
+    extra,
+    timeLimit,
+    wins,
+    sides,
+    draws,
+    noPrank,
+  }
 }
-const summary = {
-  ...report(games),
-  probes: process.argv.includes('--probes') ? investigate() : undefined,
+
+const results = {
+  version: B.version,
+  seedCount,
+  firstSeed,
+  decisionSeconds: 4,
+  idle: batch('idle'),
+  mixed: batch('mixed'),
+  bark: batch('bark'),
+  bots: batch('bot'),
+  probes,
+  pairs: process.argv.includes('--probes') ? pairedBots() : undefined,
+  teams: process.argv.includes('--teams')
+    ? { active: partyProbes(false), idle: partyProbes(true) }
+    : undefined,
 }
-console.log(JSON.stringify(json ? { summary, games } : summary, null, 2))
+console.log(JSON.stringify(results, null, process.argv.includes('--json') ? 0 : 2))

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Check, Copy, House, Play, RotateCcw, WifiOff } from 'lucide-react'
 import {
@@ -10,12 +10,15 @@ import {
   type Skill,
   type Reason,
 } from '@friendly/protocol'
-import { ABILITIES, B, opponents } from '@friendly/sim'
+import { ABILITIES, B, allied } from '@friendly/sim'
+import { Steering } from './steering'
+import { perform, readShortcuts, selectedRival } from './actions'
 import '@fontsource/lilita-one'
 import '@fontsource-variable/nunito'
 import './styles.css'
 import './panels.css'
 import './hud.css'
+import './pad.css'
 import { Home, type HomeAction } from './ui/Home'
 import { How, Invite, Panel, Preferences, Result, RoomForm, SelectDog, clock } from './ui/Panels'
 import { Hud } from './ui/Hud'
@@ -81,14 +84,15 @@ function App() {
     lastScene = useRef('')
   const session = useRef<Session | null>(null)
   const controls = useRef<Controls>(null!)
+  const [shortcuts, updateShortcuts] = useState(readShortcuts)
+  const steering = useMemo(() => new Steering(() => controls.current), [])
   const playable =
     !!frame &&
     !frame.saved &&
     !frame.waiting &&
     frame.match.phase !== 'select' &&
     frame.match.phase !== 'result'
-  const rivals = frame ? opponents(frame.match, frame.side) : []
-  const chosen = rivals.includes(target) ? target : rivals[0]
+  const chosen = frame ? selectedRival(frame.match, frame.side, target) : 0
   const warn = (msg: string) => {
     clearTimeout(noticeTimer.current)
     toast(msg)
@@ -162,6 +166,7 @@ function App() {
           if (fx.side !== f.side) continue
           if (fx.kind === 'spray') sound('spray', 0.094)
           if (fx.kind === 'raid') sound('yip')
+          if (fx.kind === 'bark') sound('woof')
           if (['mark', 'level', 'build'].includes(fx.kind)) click('good')
         }
         setFrame({ ...f })
@@ -243,9 +248,17 @@ function App() {
       return
     }
     if (!session.current) return
+    if (!['steer', 'drop', 'build', 'sell', 'upgrade', 'perk', 'skill'].includes(cmd.type)) {
+      steering.reset()
+      const map = view.current?.board?.map
+      if (map) map.follow = true
+    }
+    if (cmd.type === 'interact' && typeof cmd.target === 'number' && frame) {
+      const owner = frame.match.places[cmd.target]?.gateOf
+      if (owner !== undefined && !allied(frame.match, frame.side, owner)) setTarget(owner)
+    }
     session.current.send(cmd)
     if (['build', 'upgrade', 'sell', 'perk'].includes(cmd.type)) setMode(normal)
-    if (cmd.type === 'send') sound('yip', 0.134)
   }
   function cancel() {
     if (loading || error) {
@@ -294,7 +307,25 @@ function App() {
       send({ type: 'skill', key: k })
     } else setMode({ type: 'aim', key: k })
   }
-  const ui: Controls = { view: view.current, mode, set: setMode, send, skill, cancel, warn }
+  const ui: Controls = {
+    view: view.current,
+    mode,
+    set: setMode,
+    send,
+    skill,
+    cancel,
+    simulateEnd: session.current?.simulateEnd,
+    warn,
+    steering,
+    shortcuts,
+    assign(list) {
+      updateShortcuts(list)
+      settings.set('shortcuts', list.join(','))
+    },
+    action(what) {
+      if (frame && playable) perform(ui, frame, chosen, what)
+    },
+  }
   controls.current = ui
   useLayoutEffect(() => {
     let scene: View
@@ -340,8 +371,13 @@ function App() {
     if (frame && mode.type === 'perks' && !frame.match.players[frame.side].pending) setMode(normal)
   }, [frame, mode, reduced, playable, chosen])
   useEffect(() => {
-    session.current?.pause(!code && ['menu', 'help', 'leave'].includes(mode.type))
-  }, [mode, code])
+    if (mode.type !== 'normal' || !playable) steering.reset()
+    const updatePause = () =>
+      session.current?.pause(!code && (document.hidden || !['normal', 'aim'].includes(mode.type)))
+    updatePause()
+    document.addEventListener('visibilitychange', updatePause)
+    return () => document.removeEventListener('visibilitychange', updatePause)
+  }, [mode.type, code, playable, steering])
   const curr = frame?.match
   const isHost = frame?.side === curr?.host
   const disconnected = frame && frame.connected.some((yes, i) => !yes && !frame.departed[i])
@@ -460,7 +496,11 @@ function App() {
       {frame && playable && mode.type === 'menu' && (
         <Panel title="Menu meczu" close={cancel}>
           <p className="pause-message">
-            {code ? 'Gra online trwa dalej. Pokój ' + code + '.' : 'Gra z botem jest wstrzymana.'}
+            {code
+              ? 'Gra online trwa dalej. Pokój ' + code + '.'
+              : curr && curr.players.length > 2
+                ? 'Gra z botami jest wstrzymana.'
+                : 'Gra z botem jest wstrzymana.'}
           </p>
           {code && (
             <p>
@@ -473,6 +513,9 @@ function App() {
           <button className="enamel gold full" onClick={cancel}>
             <Play />
             Wróć do gry
+          </button>
+          <button className="enamel full" onClick={() => setMode({ type: 'customize' })}>
+            Ustaw przyciski
           </button>
           <button className="enamel full" onClick={() => setMode({ type: 'help' })}>
             Jak grać?
@@ -489,7 +532,7 @@ function App() {
           <p>
             {code
               ? 'Masz 30 sekund na powrót. Gdy wyjdą wszyscy, mecz zatrzyma się i zostanie zapisany w tym pokoju.'
-              : 'Ten mecz z botem nie zostanie zapisany.'}
+              : 'Ten mecz lokalny nie zostanie zapisany.'}
           </p>
           <div className="dialog-actions">
             <button className="enamel" onClick={cancel}>

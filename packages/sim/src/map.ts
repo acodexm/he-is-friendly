@@ -1,4 +1,6 @@
-import type { Point, Side, Place, Match } from '@friendly/protocol'
+import type { Point, Side, Place, Match, Prank } from '@friendly/protocol'
+
+import { allied } from './teams'
 
 export const other = (s: Side): Side => (s === 0 ? 1 : 0)
 export const pos = (x: number, y: number): Point => ({ x: x === 0 ? 0 : x, y: y === 0 ? 0 : y })
@@ -24,24 +26,32 @@ export const spout = (s: Side, n = 2) =>
   n <= 2 ? fountain : n >= 7 ? at(s, 0.56, 5.25, n) : at(s, 0.83, 4.35, n)
 export const statue = pos(0, 0)
 export const bossHome = pos(1.05, 0)
-export const inYard = (s: Side, p: Point, n = 2) => local(s, p, n).y >= 7 - 1e-8
-export const SLOTS = Array.from({ length: 12 }, (_, i) => pos((i % 3) - 1, 8 + Math.floor(i / 3)))
-export const slots = (s: Side, n = 2) => SLOTS.map((t) => world(s, t, n))
+export const inYard = (s: Side, p: Point, n = 2) => district(p, n) === s
+export const grillSpot = (s: Side, n = 2) => at(s, 1.744, 13.07, n)
+export const prankSpot = (kind: Prank, s: Side, n: number) =>
+  kind === 'dig' ? at(s, 0.8, 8.95, n) : kind === 'sausage' ? grillSpot(s, n) : chair(s, n)
 export function places(n = 2): Place[] {
   const list: Place[] = []
-  const add = (kind: Place['kind'], p: Point) =>
-    list.push({ kind, pos: p, owner: null, xpAt: Array<number>(n).fill(0), id: list.length })
+  const add = (kind: Place['kind'], p: Point, gateOf?: Side) =>
+    list.push({
+      kind,
+      pos: p,
+      owner: gateOf ?? null,
+      ...(gateOf !== undefined ? { gateOf } : {}),
+      xpAt: Array<number>(n).fill(0),
+      id: list.length,
+    })
   if (n <= 2) {
     for (const s of [0, 1]) {
       add('tree', at(s, -4.15, 4.1))
       add('tree', at(s, 4, 3.8))
-      add('lamp', at(s, -1.9, 5.55))
+      add('lamp', at(s, -1.42, 5.84), s)
       add('hydrant', at(s, 4.3, 0))
     }
   } else {
     for (let s = 0; s < n; s++) {
-      add('tree', at(s, -1.22, 5.65, n))
-      add('lamp', at(s, -0.72, 3.05, n))
+      add('tree', at(s, -0.65, 3.05, n))
+      add('lamp', at(s, -1.09, 5.84, n), s)
       add('hydrant', at(s + 0.5, 0, 4.35, n))
     }
   }
@@ -70,16 +80,33 @@ export function moveAlong(from: Point, path: Point[], distance: number) {
 }
 export const halfWidth = (n: number, y: number) =>
   n <= 2 ? 6 : Math.min(5.5, y * Math.tan(Math.PI / n) - 0.1)
+// A point belongs to one plot, the public park (-1) or the exterior (-2).
+// Classify in the nearest garden's coordinates, even when viewing from another side.
+export function district(p: Point, n: number) {
+  if (n <= 2) {
+    if (Math.abs(p.x) > 6 + 1e-8 || Math.abs(p.y) > 14 + 1e-8) return -2
+    return Math.abs(p.y) <= 7 + 1e-8 ? -1 : p.y > 0 ? 0 : 1
+  }
+  if (Math.hypot(p.x, p.y) <= 7 + 1e-8) return -1
+  const side = (Math.round((Math.atan2(p.x, p.y) * n) / (2 * Math.PI)) + n) % n
+  const q = local(side, p, n)
+  if (q.y > 14 + 1e-8 || Math.abs(q.x) > halfWidth(n, q.y) + 1e-8) return -2
+  if (q.y <= 7 + 1e-8) return Math.abs(q.x) <= 1.2 ? -1 : -2
+  return side
+}
+export const lampFor = (m: Match, s: Side) => m.places.find((o) => o.gateOf === s)!
+export const hasTerritory = (m: Match, s: Side) =>
+  m.places.some((o) => o.kind !== 'lamp' && allied(m, s, o.owner))
+export const mayVisit = (m: Match, s: Side, target: Side) =>
+  target === s ||
+  (!!m.players[target] &&
+    m.players[target].outAt === null &&
+    (allied(m, s, target) ||
+      (m.players[target].guardedUntil <= m.tick && allied(m, s, lampFor(m, target).owner))))
 export function accessible(m: Match, s: Side, p: Point) {
-  const n = m.players.length
-  const { x, y } = local(s, p, n)
-  if (n <= 2) return Math.abs(x) <= 6 && y <= 14 && y >= (m.phase === 'prep' ? 7 : -6.85)
-  if (m.phase !== 'prep' && Math.hypot(x, y) <= 7 + 1e-8) return true
-  return (
-    y >= (m.phase === 'prep' ? 7 : 6.25) - 1e-8 &&
-    y <= 14 + 1e-8 &&
-    Math.abs(x) <= halfWidth(n, y) + 1e-8
-  )
+  const plot = district(p, m.players.length)
+  if (m.phase === 'prep') return plot === s || dist(p, gate(s, m.players.length)) < 1e-6
+  return plot === -1 || (plot >= 0 && mayVisit(m, s, plot))
 }
 export const active = (m: Match) => m.players.filter((p) => p.outAt === null).map((p) => p.hero.id)
-export const opponents = (m: Match, s: Side) => active(m).filter((id) => id !== s)
+export const opponents = (m: Match, s: Side) => active(m).filter((id) => !allied(m, s, id))

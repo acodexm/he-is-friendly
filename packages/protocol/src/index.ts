@@ -2,11 +2,11 @@ import { z } from 'zod'
 
 // The wire representation is also the portable, serializable simulation snapshot.
 export const MAX_PLAYERS = 10
-export const VERSION = 3 as const
+export const VERSION = 4 as const
 export const SIDES = [0, 1] as const
 export const BREEDS = ['lab', 'chi', 'husky'] as const
 export const TRAITS = ['foodie', 'aggressive', 'timid', 'sleepy', 'homebody', 'thief'] as const
-export const RECRUITS = ['puppy', 'york', 'lab', 'husky', 'bulldog'] as const
+export const PRANKS = ['dig', 'sausage', 'bark'] as const
 export const DEFENCES = ['poop', 'ball', 'water', 'cat', 'granny'] as const
 export const PLACES = ['tree', 'lamp', 'hydrant', 'statue'] as const
 export const EVENTS = ['rain', 'grill', 'squirrel'] as const
@@ -29,14 +29,14 @@ export const PERKS = [
   'slipper',
   'wet',
   'freshBall',
-  'pack',
-  'race',
+  'sip',
+  'nimble',
   'lastBite',
 ] as const
 export type Side = number
 export type Breed = (typeof BREEDS)[number]
 export type Trait = (typeof TRAITS)[number]
-export type Recruit = (typeof RECRUITS)[number]
+export type Prank = (typeof PRANKS)[number]
 export type Defence = (typeof DEFENCES)[number]
 export type PlaceKind = (typeof PLACES)[number]
 export type ParkEvent = (typeof EVENTS)[number]
@@ -48,6 +48,13 @@ const side = z
   .min(0)
   .max(MAX_PLAYERS - 1)
 const capacity = z.int().min(2).max(MAX_PLAYERS)
+const lineup = z.strictObject({
+  // Zero keeps an open lobby for humans only. Otherwise dogs fill the
+  // remaining slots on start. A team size of one is free-for-all.
+  slots: z.union([z.literal(0), capacity]),
+  size: z.int().min(1).max(5),
+})
+export type Lineup = z.infer<typeof lineup>
 const number = z.number()
 const int = z.int()
 const id = int.nonnegative()
@@ -57,7 +64,7 @@ const breed = z.enum(BREEDS),
   trait = z.enum(TRAITS),
   defence = z.enum(DEFENCES)
 const perk = z.enum(PERKS),
-  recruit = z.enum(RECRUITS),
+  prank = z.enum(PRANKS),
   event = z.enum(EVENTS)
 export const roomCode = z.string().regex(/^[A-HJ-NP-Z2-9]{6}$/)
 export const nick = z
@@ -76,6 +83,8 @@ export const joinSchema = z.strictObject({
 export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('ready'), breed, trait }),
   z.strictObject({ type: z.literal('start') }),
+  z.strictObject({ type: z.literal('format'), lineup }),
+  z.strictObject({ type: z.literal('team'), player: side, team: side }),
   z.strictObject({ type: z.literal('rename'), name: nick }),
   z.strictObject({ type: z.literal('restore') }),
   z.strictObject({ type: z.literal('fresh') }),
@@ -95,7 +104,9 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('build'), at: tile, kind: defence }),
   z.strictObject({ type: z.literal('upgrade'), id }),
   z.strictObject({ type: z.literal('sell'), id }),
-  z.strictObject({ type: z.literal('send'), kind: recruit, target: side.optional() }),
+  z.strictObject({ type: z.literal('steer'), direction: point }),
+  z.strictObject({ type: z.literal('drop') }),
+  z.strictObject({ type: z.literal('prank'), kind: prank, target: side }),
   z.strictObject({ type: z.literal('perk'), perk }),
   z.strictObject({ type: z.literal('recall') }),
   z.strictObject({ type: z.literal('rematch') }),
@@ -116,23 +127,28 @@ export const ERRORS = {
   round: 'To polecenie dotyczy poprzedniego meczu.',
   phase: 'Teraz nie możesz tego zrobić.',
   wait: 'Potrzeba co najmniej dwóch gotowych graczy.',
-  host: 'Tylko gospodarz może rozpocząć mecz.',
+  host: 'To może zrobić tylko gospodarz.',
+  format: 'Ten skład nie mieści się w pokoju.',
+  teamFull: 'Ta drużyna jest pełna. Gospodarz może zamienić graczy miejscami.',
   eliminated: 'Twój właściciel skończył spacer.',
-  closed: 'Brama otworzy się o 0:30.',
-  enemyYard: 'Do ogrodu sąsiada mogą wejść tylko rekruci.',
+  closed: 'Poczekaj na koniec odliczania.',
+  territory: 'Najpierw oznacz w parku drzewo, hydrant lub pomnik.',
+  enemyYard: 'Oznacz latarnię przed tą furtką.',
+  protected: 'Właściciel pilnuje furtki. Wróć za chwilę.',
+  cooldown: 'Jeszcze chwila do następnej kupy.',
   money: 'Masz za mało smaczków.',
-  limit: 'Na trasie jest już 30 twoich psów.',
+  limit: 'Masz już trzy obrony. Sprzedaj jedną, żeby ją przenieść.',
   trait: 'Wybierz jedną z wylosowanych cech.',
   perk: 'Wybierz jeden z dostępnych bonusów.',
-  invalid: 'Wybierz pole we własnym ogrodzie.',
+  invalid: 'Wybierz wolną trawę w ogrodzie lub przy swoim znaku w parku.',
   occupied: 'To pole jest już zajęte.',
   dog: 'Na tym polu stoi pies.',
-  blocked: 'Zostaw przejście do leżaka.',
-  trapped: 'Ta budowa uwięziłaby psa.',
+  blocked: 'Przejście jest zablokowane.',
+  trapped: 'Zostaw psom przejście.',
   notYours: 'To nie twoja obrona.',
   max: 'Obiekt jest już ulepszony.',
   empty: 'Za mało w pęcherzu. Napij się wody.',
-  mine: 'Ten obiekt już należy do ciebie.',
+  mine: 'Ten punkt już jest po twojej stronie.',
   rest: 'Twój pies odpoczywa.',
   stun: 'Twój pies jest chwilowo unieruchomiony.',
   skill: 'Zdolność jeszcze się odnawia.',
@@ -151,6 +167,8 @@ export const rejectionSchema = z.strictObject({
 })
 const intent = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('idle') }),
+  z.strictObject({ type: z.literal('steer'), direction: point, until: int }),
+  z.strictObject({ type: z.literal('prank'), kind: prank, target: side }),
   z.strictObject({ type: z.literal('move'), to: point }),
   z.strictObject({ type: z.literal('attack'), target: id }),
   z.strictObject({ type: z.literal('mark'), target: id }),
@@ -190,23 +208,8 @@ const hero = z.strictObject({
   readyAt: z.strictObject({ q: int, w: int, r: int }),
   facing: number,
   attacked: int,
-})
-const dog = z.strictObject({
-  ...statuses,
-  id,
-  kind: recruit,
-  defender: side,
-  sender: side.nullable(),
-  neutral: z.boolean(),
-  speed: number,
-  yard: z.boolean(),
-  path: z.array(point),
+  dropAt: int,
   immune: int,
-  lure: int,
-  lurePath: z.array(point),
-  used: z.boolean(),
-  squirrel: int,
-  distraction: int,
 })
 const tower = z.strictObject({
   id,
@@ -216,6 +219,7 @@ const tower = z.strictObject({
   up: z.boolean(),
   uses: id,
   triggeredBy: id.optional(),
+  expires: int.optional(),
   spent: id,
   readyAt: int,
   off: int,
@@ -225,12 +229,15 @@ const place = z.strictObject({
   kind: z.enum(PLACES),
   pos: point,
   owner: side.nullable(),
+  gateOf: side.optional(),
+  takenAt: int.optional(),
   xpAt: z.array(int).max(MAX_PLAYERS),
 })
 const player = z.strictObject({
   name: nick,
   seq: id,
   bot: z.boolean(),
+  team: side,
   ready: z.boolean(),
   rematch: z.boolean(),
   left: z.boolean(),
@@ -239,7 +246,8 @@ const player = z.strictObject({
   patience: id,
   coins: id,
   earned: id,
-  income: id,
+  guardedUntil: int,
+  lastRaid: int,
   raids: id,
   level: int.min(1).max(15),
   xp: id,
@@ -250,8 +258,6 @@ const player = z.strictObject({
   catUntil: int,
   catAt: int,
   marks: id,
-  puppies: id,
-  sprinklers: id,
 })
 const boss = z.strictObject({
   id: z.literal(MAX_PLAYERS),
@@ -280,7 +286,10 @@ const effect = z.strictObject({
     'stun',
     'slipper',
     'poop',
-    'disable',
+    'evict',
+    'dig',
+    'sausage',
+    'bark',
     'heal',
     'raid',
     'level',
@@ -319,11 +328,11 @@ export const matchSchema = z.strictObject({
   tick: int,
   phase: z.enum(['select', 'countdown', 'prep', 'game', 'extra', 'result']),
   capacity,
+  lineup,
   host: side,
   players: z.array(player).min(1).max(MAX_PLAYERS),
   traits: z.array(trait).length(3),
   places: z.array(place),
-  dogs: z.array(dog),
   towers: z.array(tower),
   nextId: id,
   effects: z.array(effect),
@@ -350,19 +359,20 @@ export const frameSchema = z
       f.connected.length === f.match.players.length &&
       f.departed.length === f.match.players.length &&
       f.match.players.length <= f.match.capacity &&
+      f.match.lineup.slots <= f.match.capacity &&
+      (!f.match.lineup.slots || f.match.players.length <= f.match.lineup.slots) &&
       f.match.players.every((p, i) => p.hero.id === i),
   )
 export type Frame = z.infer<typeof frameSchema>
 export type Match = z.infer<typeof matchSchema>
 export type Hero = z.infer<typeof hero>
 export type Player = z.infer<typeof player>
-export type Dog = z.infer<typeof dog>
 export type Tower = z.infer<typeof tower>
 export type Place = z.infer<typeof place>
 export type Boss = z.infer<typeof boss>
 export type Effect = z.infer<typeof effect>
 export type Intent = z.infer<typeof intent>
-export type Fighter = Hero | Dog | Boss
+export type Fighter = Hero | Boss
 export type Outcome = z.infer<typeof result>
 
 export const deltaSchema = z.strictObject({

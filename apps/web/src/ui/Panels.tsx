@@ -26,7 +26,8 @@ import {
   type Match,
   type Breed,
 } from '@friendly/protocol'
-import { B, NAMES, TRAIT_INFO, ABILITIES } from '@friendly/sim'
+import { B, NAMES, TRAIT_INFO, ABILITIES, allied, roomLimit, teamScore } from '@friendly/sim'
+import { FormatButton, LineupOptions, teamNames, botLabel } from './Lineup'
 import { DogFace, Team, Snack } from './Art'
 import { colours } from '../scene/dog'
 import { sound } from '../audio'
@@ -39,12 +40,14 @@ export function Panel({
   close,
   wide = false,
   extra = '',
+  footer,
 }: {
   title: string
   children: ReactNode
   close?: () => void
   wide?: boolean
   extra?: string
+  footer?: ReactNode
 }) {
   return (
     <div className="veil" role="presentation">
@@ -63,6 +66,7 @@ export function Panel({
           )}
         </header>
         <div className="panel-body">{children}</div>
+        {footer && <footer className="panel-cta">{footer}</footer>}
       </section>
     </div>
   )
@@ -71,39 +75,61 @@ export function How({ close }: { close: () => void }) {
   return (
     <Panel close={close} title="Jak grać?">
       <div className="guide">
-        <h3>Obroń grilla!</h3>
+        <h3>Zajmij rewir i zrób psikusa</h3>
         <p>
-          Wygrywasz, gdy twój właściciel najdłużej zachowa cierpliwość. Każdy obcy pies przy leżaku
-          odbiera jej część.
+          Wygrywasz, gdy twój właściciel najdłużej zachowa cierpliwość. Prowadzisz jednego psa. Żółty
+          przycisk podpowie, co możesz teraz zrobić.
         </p>
-        <h3>1. Przygotuj ogród</h3>
+        <h3>1. Wyjdź do parku</h3>
         <p>
-          Przez pierwsze 30 sekund bramy są zamknięte. Wybierz Budowę, wskaż pole i postaw zraszacz obok
-          trasy. Dotknij budowli, by ją ulepszyć lub sprzedać.
+          Przesuń joystick albo dotknij ziemi. Wskaż drzewo, hydrant lub pomnik, by pies podbiegł i
+          oznaczył teren. Każdy znak kosztuje 20 kropli. Przycisk Woda prowadzi do miski lub fontanny.
         </p>
-        <h3>2. Zajmij park</h3>
+        <h3>2. Przejmij latarnię</h3>
         <p>
-          Dotknij ziemi, aby iść, albo drzewa, latarni, hydrantu lub pomnika, by je oznaczyć. Zyskasz
-          smaczki co 10 sekund. Pęcherz napełnisz przy misce i fontannie.
+          Z własnym punktem w parku możesz oznaczyć latarnię przy furtce sąsiada. Wtedy wejdziesz do jego
+          ogrodu. Odbij własną latarnię, żeby wyprosić intruza. W większej grupie wybierzesz rywala pod
+          zegarem.
         </p>
-        <h3>3. Wyślij psy</h3>
+        <h3>3. Zrób psikusa</h3>
         <p>
-          Otwórz Atak. W większej grze wybierz sąsiada. Każdy zakup wysyła psa i podnosi kolejne wypłaty.
-          Broń też własnej bramy przed falami bezpańskich psów.
+          Wybierz Psikus, żeby wykopać dół (−6), porwać kiełbaskę (−10) albo obszczekać sąsiada (−14).
+          Pies podbiegnie we wskazane miejsce. Zaczekaj na koniec akcji. Po udanym psikusie furtka
+          zamknie się na 28 s.
         </p>
-        <h3>4. Pilnuj swojego psa</h3>
+        <h3>Gra drużynowa</h3>
         <p>
-          Sam atakuje blisko siebie. Wskaż przeciwnika, by go ścigać. Zdolność możesz przeciągnąć na cel
-          lub wybrać i dotknąć celu. Specjalną odblokujesz na poziomie 6.
+          Wybierz Tryb i drużyny przy wyborze psa. Wolne miejsca w drużynach zajmą boty. Kolor chusty i
+          znak pokazują, kto gra z tobą. Wspólnie oznaczacie park, otwieracie furtki i odbijacie
+          latarnie. Własne psy i obrona nie zrobią ci krzywdy, ale nadal omijaj kupy.
         </p>
         <p>
-          Walka trwa do 12:00. Od 10:00 żarty kosztują podwójnie. Jeśli czas się skończy, liczy się
-          pozostała cierpliwość.
+          Wygrywa ostatnia drużyna na spacerze. Po 12 minutach wygrywa zespół z największą sumą
+          pozostałej cierpliwości. Dotknij zegara, by zobaczyć wyniki i wybrać rywala.
         </p>
-        <h3>Kamera i skróty</h3>
+        <h3>Obrona i rozwój</h3>
         <p>
-          Przesuń palcem lub myszą, zbliż dwoma palcami albo rolką. Portret lub spacja centrują widok. Q,
-          W, R uruchamiają zdolności, B budowę, A atak, a Esc anuluje.
+          Kupę zostawisz pod łapami. Kto w nią wejdzie, porusza się o połowę wolniej przez 3 s. Uważaj,
+          gdy zawrócisz! Możesz zostawić do trzech kup. Każda znika po minucie. Dotknij innego psa, by
+          raz ugryźć. Wróć do budy, by odzyskać zdrowie.
+        </p>
+        <p>
+          Co 10 s dostajesz smaczki. Postaw do trzech obron na własnym trawniku lub przy swoim znaku w
+          parku. Utrata znaku wyłącza pobliską obronę. Dotknij jej, żeby ją ulepszyć lub sprzedać.
+        </p>
+        <p>
+          Awans skraca czas akcji i daje premię. Od poziomu 6 użyjesz specjalnej zdolności. Od 10:00
+          żarty działają podwójnie. O 12:00 liczy się pozostała cierpliwość.
+        </p>
+        <h3>Sterowanie</h3>
+        <p>
+          W Akcjach ustaw cztery własne przyciski. Zdolność możesz też przeciągnąć ze skrótu na cel.
+          Przesuń mapę palcem, przybliż dwoma lub rolką. Dotknięcie portretu przywraca śledzenie psa.
+        </p>
+        <p>
+          Na klawiaturze użyj WASD lub strzałek. F wybiera cel, X otwiera akcje, 1–4 to twoje skróty, Q,
+          E i R to zdolności. B otwiera budowę, C zostawia kupę, V prowadzi do wody. Spacja centruje
+          kamerę, Esc cofa.
         </p>
       </div>
       <button className="enamel gold full" onClick={close}>
@@ -178,7 +204,7 @@ export function RoomForm({
             <p>
               {capacity === 2
                 ? 'Pojedynek zacznie się, gdy oboje zatwierdzicie wybór.'
-                : 'Wystarczą 2 osoby. Kiedy wszyscy będą gotowi, możesz rozpocząć mecz. Pozostali dołączą do pokoju tylko przed startem.'}
+                : 'W pokoju możesz wybrać drużyny i dodać boty. Limit obejmuje wszystkie psy. Znajomych zaproś przed startem.'}
             </p>
           </>
         ) : (
@@ -265,7 +291,7 @@ export function SkillInfo({ breed }: { breed: Breed }) {
       {SKILLS.map((s) => (
         <div key={s}>
           <b>
-            {s.toUpperCase()} · {ABILITIES[breed][s].name}
+            {s === 'w' ? 'E' : s.toUpperCase()} · {ABILITIES[breed][s].name}
           </b>{' '}
           {ABILITIES[breed][s].hint}{' '}
           <small>
@@ -299,7 +325,7 @@ export function SelectDog({
   const [name, rename] = useState(p.name)
   const [breed, pick] = useState<Breed>('lab')
   const [trait, choose] = useState(m.traits[0])
-  const [modal, open] = useState<'invite' | 'stats' | 'people' | null>(null)
+  const [modal, open] = useState<'invite' | 'stats' | 'people' | 'format' | null>(null)
   useEffect(() => {
     if (!modal) return
     const handleKey = (e: KeyboardEvent) => {
@@ -312,12 +338,14 @@ export function SelectDog({
     return () => window.removeEventListener('keydown', handleKey, true)
   }, [modal])
   const count = m.players.length
-  const allReady = count >= 2 && m.players.every((x, i) => x.ready && frame.connected[i])
+  const total = m.lineup.slots || count
+  const limit = roomLimit(m)
+  const allReady = total >= 2 && m.players.every((x, i) => x.ready && frame.connected[i])
   const host = side === m.host
   const current = p.ready ? p.hero.breed : breed
   return (
     <>
-      <div className="veil select-veil">
+      <div className="veil select-veil" inert={!!modal}>
         <section className="panel selection" aria-label="Wybór psa">
           <header className="panel-title">
             <button className="dismiss" onClick={exit} aria-label="Wróć do menu">
@@ -327,12 +355,10 @@ export function SelectDog({
             {code ? (
               <button className="players" onClick={() => open('people')} aria-label="Gracze">
                 {host && <Host />}
-                {count}/{m.capacity}
+                {count}/{limit}
               </button>
             ) : (
-              <span className="bot-ready">
-                <Check size={18} /> Bot
-              </span>
+              <span className="bot-ready">Solo</span>
             )}
           </header>
           <div className="panel-body">
@@ -348,6 +374,7 @@ export function SelectDog({
                 </button>
               </div>
             )}
+            <FormatButton frame={frame} open={() => open('format')} />
             <div className="pick-lists">
               <div className="breed-side">
                 <div className="breeds">
@@ -410,12 +437,12 @@ export function SelectDog({
               </button>
             ) : host && allReady ? (
               <button className="enamel gold full" onClick={() => send({ type: 'start' })}>
-                Rozpocznij · {count} os.
+                Rozpocznij · {total > count ? botLabel(total - count) : count + ' os.'}
               </button>
             ) : (
               <div className="waiting">
                 <LockKeyhole size={21} />
-                {count < 2
+                {total < 2
                   ? 'Czekamy na rywala…'
                   : allReady
                     ? 'Czekamy na start gospodarza…'
@@ -425,6 +452,20 @@ export function SelectDog({
           </footer>
         </section>
       </div>
+      {modal === 'format' && (
+        <Panel
+          title="Tryb i drużyny"
+          close={() => open(null)}
+          extra="format-panel"
+          footer={
+            <button className="enamel gold full" onClick={() => open(null)}>
+              Wróć do wyboru psa
+            </button>
+          }
+        >
+          <LineupOptions frame={frame} online={!!code} send={send} />
+        </Panel>
+      )}
       {modal === 'invite' && <Invite code={code} close={() => open(null)} />}
       {modal === 'stats' && (
         <Panel title={NAMES[current]} close={() => open(null)}>
@@ -432,7 +473,7 @@ export function SelectDog({
         </Panel>
       )}
       {modal === 'people' && (
-        <Panel title={'Gracze · ' + count + '/' + m.capacity} close={() => open(null)}>
+        <Panel title={'Gracze · ' + count + '/' + limit} close={() => open(null)}>
           <form
             className="name-in-room"
             onSubmit={(e) => {
@@ -464,8 +505,8 @@ export function SelectDog({
             Gospodarz pokoju
           </p>
           {m.players.map((j, i) => (
-            <div key={i} className="person" style={{ borderLeftColor: colours[i] }}>
-              <Team side={i} />
+            <div key={i} className="person" style={{ borderLeftColor: colours[j.team] }}>
+              <Team side={j.team} />
               <b>
                 {i === m.host && <Host />}
                 {j.name}
@@ -504,6 +545,8 @@ export function Result({
   exit: () => void
 }) {
   const winner = m.result!.winner
+  const teams = m.lineup.size > 1
+  const champion = winner === null ? null : m.players[winner].team
   const me = m.players[side],
     staying = m.players.filter((x) => !x.left)
   const reason = { patience: 'Koniec cierpliwości', time: 'Koniec czasu', forfeit: 'Walkower' }[
@@ -511,9 +554,33 @@ export function Result({
   ]
   return (
     <Panel
-      title={winner === null ? 'Remis!' : winner === side ? 'Wygrywasz!' : 'Przegrana'}
+      title={
+        winner === null
+          ? 'Remis!'
+          : allied(m, side, winner)
+            ? teams
+              ? 'Wygrywacie!'
+              : 'Wygrywasz!'
+            : 'Przegrana'
+      }
       wide
       extra="results"
+      footer={
+        <div className="dialog-actions">
+          <button className="enamel" onClick={exit}>
+            <House size={20} />
+            Wyjdź
+          </button>
+          <button
+            className="enamel gold"
+            disabled={me.rematch || staying.length < 2}
+            onClick={() => send({ type: 'rematch' })}
+          >
+            <RotateCcw size={20} />
+            {me.rematch ? 'Czekamy…' : 'Rewanż'}
+          </button>
+        </div>
+      }
     >
       <div className="verdict">
         <Trophy size={35} color="#d58a04" />
@@ -521,7 +588,25 @@ export function Result({
           {reason} · {clock(Math.max(0, m.tick / B.hz))}
         </span>
       </div>
-      {winner !== null && <h3>{m.players[winner].name} wygrywa mecz</h3>}
+      {winner !== null && (
+        <h3>
+          {teams
+            ? teamNames[m.players[winner].team] + ' wygrywają mecz'
+            : m.players[winner].name + ' wygrywa mecz'}
+        </h3>
+      )}
+      {teams && (
+        <div className="team-totals">
+          {Array.from(new Set(m.players.map((p) => p.team)))
+            .sort((a, b) => teamScore(m, b) - teamScore(m, a))
+            .map((t) => (
+              <span key={t} style={{ borderColor: colours[t] }}>
+                <Team side={t} />
+                {teamNames[t]} · {teamScore(m, t)} ♥
+              </span>
+            ))}
+        </div>
+      )}
       <div className="result-table">
         <div className="stat-row caption">
           <span>Gracz</span>
@@ -535,14 +620,15 @@ export function Result({
         {[...m.players]
           .sort(
             (a, b) =>
-              Number(b.hero.id === winner) - Number(a.hero.id === winner) ||
+              Number(b.team === champion) - Number(a.team === champion) ||
+              (teams ? teamScore(m, b.team) - teamScore(m, a.team) || a.team - b.team : 0) ||
               (b.outAt ?? Number.MAX_SAFE_INTEGER) - (a.outAt ?? Number.MAX_SAFE_INTEGER) ||
               b.patience - a.patience,
           )
           .map((p) => (
             <div className={'stat-row ' + (p === me ? 'own' : '')} key={p.hero.id}>
               <b>
-                <Team side={p.hero.id} />
+                <Team side={p.team} />
                 <span>{p.name}</span>
               </b>
               <span>{p.patience}</span>
@@ -553,22 +639,8 @@ export function Result({
           ))}
       </div>
       <p className="legend">
-        Serce to cierpliwość, żarty to udane wtargnięcia. Kość oznacza zdobyte smaczki.
+        Serce to cierpliwość, żarty to udane psikusy. Kość oznacza zdobyte smaczki.
       </p>
-      <div className="dialog-actions">
-        <button className="enamel" onClick={exit}>
-          <House size={20} />
-          Wyjdź
-        </button>
-        <button
-          className="enamel gold"
-          disabled={me.rematch || staying.length < 2}
-          onClick={() => send({ type: 'rematch' })}
-        >
-          <RotateCcw size={20} />
-          {me.rematch ? 'Czekamy…' : 'Rewanż'}
-        </button>
-      </div>
       {staying.length < 2 && <p>Rywal opuścił pokój.</p>}
     </Panel>
   )

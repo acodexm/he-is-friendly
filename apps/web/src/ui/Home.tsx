@@ -56,7 +56,7 @@ export function Home({
         <nav className="main-actions">
           <button className="enamel gold go" onClick={() => act('solo')}>
             <Play fill="currentColor" />
-            Graj z botem
+            Graj z botami
           </button>
           <button className="enamel blue" onClick={() => act('host')}>
             <UsersRound />

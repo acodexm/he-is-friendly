@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { allowTimeTravel, button, collectErrors, skip, tap } from './helpers'
+import { allowTimeTravel, button, collectErrors, skip, tap, shortcuts, playSolo } from './helpers'
 
 test('Przesuwanie i zoom kamery, dotyk panelu oraz przeciąganie zdolności', async ({
   page,
@@ -8,13 +8,14 @@ test('Przesuwanie i zoom kamery, dotyk panelu oraz przeciąganie zdolności', as
   const errors = collectErrors(page)
   await allowTimeTravel(page)
   await page.goto('/')
-  await tap(page, 'Graj z botem')
+  await tap(page, 'Graj z botami')
   await tap(page, 'Gotowe')
-  await skip(page, 35)
+  await skip(page, 4)
+  await shortcuts(page, ['w', 'poop', 'build', 'recall'])
   await page.touchscreen.tap(205, 300)
   await skip(page, 3)
   await tap(page, 'Do budy')
-  await expect(page.getByText('Wracam…')).toBeVisible()
+  await expect(page.getByTestId('objective')).toHaveAttribute('data-intent', 'recall')
   // Playwright exposes multi-touch through CDP. WebKit also supports a real
   // pointer drag and wheel, so cover these paths there without faking touches.
   const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null
@@ -47,21 +48,68 @@ test('Przesuwanie i zoom kamery, dotyk panelu oraz przeciąganie zdolności', as
     await page.mouse.move(163, 324)
     await page.mouse.wheel(0, -554)
   }
-  await tap(page, 'Atak')
-  await page.locator('.recruits .item').first().tap()
-  await tap(page, 'Zamknij panel')
-  await expect(page.getByText('Wracam…')).toBeVisible()
+  await tap(page, 'Akcje')
+  await tap(page, 'Zamknij')
   await skip(page, 3.3)
   await tap(page, 'Centruj na psie')
-  const w = await button(page, 'W · Tarzanko').boundingBox()
+  const w = await button(page, 'E · Tarzanko').boundingBox()
   expect(w).toBeTruthy()
   await dispatch('touchStart', [[w!.x + 23, w!.y + 25]])
   await dispatch('touchMove', [[w!.x + 12, w!.y - 22]])
   await expect(page.locator('.aim-note')).toBeVisible()
   await dispatch('touchMove', [[200, 343]])
   await dispatch('touchEnd', [])
-  await expect(page.locator('.skill.w em')).toBeVisible()
+  await expect(page.locator('.shortcut.w .cool-cover')).toBeVisible()
   await expect(page.locator('.aim-note')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('Joystick porusza psem, a puszczenie lub utrata fokusu natychmiast go zatrzymuje', async ({
+  page,
+  browserName,
+}) => {
+  const errors = collectErrors(page)
+  await playSolo(page)
+  const stick = page.getByTestId('joystick'),
+    goal = page.getByTestId('objective')
+  const box = (await stick.boundingBox())!
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2
+  if (browserName === 'chromium') {
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (
+      type: 'touchStart' | 'touchEnd' | 'touchMove',
+      touchPoints: { x: number; y: number; id: number }[],
+    ) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+    const hand = { x, y: y - 44, id: 1 }
+    await touch('touchStart', [{ x, y, id: 1 }])
+    await touch('touchMove', [hand])
+    await expect(goal).toHaveAttribute('data-intent', 'steer')
+    await page.waitForTimeout(740)
+    await expect(goal).toHaveAttribute('data-intent', 'steer')
+    const drop = (await button(page, 'Zrób kupę').boundingBox())!
+    const finger = { x: drop.x + 23, y: drop.y + 23, id: 2 }
+    await touch('touchStart', [hand, finger])
+    await touch('touchEnd', [finger])
+    await expect(page.locator('.poop .cool-cover')).toBeVisible({ timeout: 1500 })
+    await expect(goal).toHaveAttribute('data-intent', 'steer')
+    await touch('touchEnd', [])
+    await expect(goal).toHaveAttribute('data-intent', 'idle')
+  }
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 55, y - 5)
+  await expect(stick).toHaveClass(/steering/)
+  await page.waitForTimeout(850)
+  await expect(goal).toHaveAttribute('data-intent', 'steer')
+  await page.mouse.up()
+  await expect(goal).toHaveAttribute('data-intent', 'idle')
+  await page.keyboard.down('ArrowDown')
+  await expect(stick).toHaveClass(/steering/)
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(goal).toHaveAttribute('data-intent', 'idle')
+  await page.keyboard.up('ArrowDown')
+  await expect(stick).not.toHaveClass(/steering/)
   expect(errors).toEqual([])
 })
 
@@ -151,7 +199,7 @@ test('Pięć rewanżów zachowuje jedną pętlę grafiki i jedną symulacji', as
       ).counts(),
     )
   await page.goto('/')
-  await tap(page, 'Graj z botem')
+  await tap(page, 'Graj z botami')
   let baseline: Awaited<ReturnType<typeof counts>> | undefined
   for (let i = 0; i < 6; i++) {
     await tap(page, 'Gotowe')

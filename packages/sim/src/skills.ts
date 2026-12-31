@@ -1,9 +1,9 @@
-import type { Command, Dog, Fighter, Hero, Match, Point, Reason, Side } from '@friendly/protocol'
+import type { Command, Fighter, Hero, Match, Point, Reason, Side } from '@friendly/protocol'
 import { cancel, damage, enemies, heal, unavailable } from './combat'
 import { B, ticks } from './config'
-import { approach, dist, inYard, pos } from './map'
+import { approach, dist, pos } from './map'
 import { fx } from './match'
-import { clearSegment, gardenRoute, replanDisplaced, segmentDistance } from './routes'
+import { clearSegment, segmentDistance } from './routes'
 
 type Cast = Extract<Command, { type: 'skill' }>
 const epsilon = 1e-8
@@ -34,17 +34,6 @@ function inPark(m: Match, p: Point) {
     : Math.hypot(p.x, p.y) <= 7 + epsilon
 }
 
-function pushDog(m: Match, d: Dog, to: Point) {
-  const valid = (p: Point) =>
-    inPark(m, p) ||
-    (inYard(d.defender, p, m.players.length) &&
-      clearSegment(m, d.defender, d.pos, p) &&
-      gardenRoute(m, d.defender, p) !== null)
-  d.pos = clip(d.pos, to, valid)
-  d.yard = !inPark(m, d.pos)
-  replanDisplaced(m, d)
-}
-
 function roll(m: Match, h: Hero, to: Point): Reason | null {
   const cfg = B.heroes.lab,
     from = h.pos
@@ -62,8 +51,7 @@ function roll(m: Match, h: Hero, to: Point): Reason | null {
     if (target.hp <= 0 || segmentDistance(target.pos, from, end) > cfg.rollRadius + epsilon) continue
     const p = target.pos,
       dest = pos(p.x + dx * cfg.push, p.y + dy * cfg.push)
-    if ('kind' in target) pushDog(m, target, dest)
-    else if ('breed' in target) {
+    if ('breed' in target) {
       target.pos = clip(p, dest, (q) => clearSegment(m, target.id, p, q))
       if (dist(target.pos, p) > epsilon) cancel(target)
     } else target.pos = clip(p, dest, (q) => inPark(m, q))
@@ -80,7 +68,7 @@ function stun(m: Match, h: Hero, global: boolean): Reason | null {
   const targets = enemies(m, h.id, global)
   let count = 0
   for (const target of targets) {
-    if (target.hp <= 0 || ('kind' in target && target.immune > m.tick)) continue
+    if (target.hp <= 0 || ('breed' in target && target.immune > m.tick)) continue
     if (!global && dist(target.pos, h.pos) > B.heroes.chi.wRange + epsilon) continue
     const seconds = global
       ? 'breed' in target
@@ -90,8 +78,8 @@ function stun(m: Match, h: Hero, global: boolean): Reason | null {
     const until = m.tick + controlTime(target, seconds)
     if (until <= target.stun) continue
     target.stun = until
-    if ('kind' in target) target.immune = until + ticks(B.combat.immunity)
     if ('breed' in target) {
+      target.immune = until + ticks(B.combat.immunity)
       if (target.focus || target.intent.type === 'recall') cancel(target)
       if (global) fx(m, 'howl', target.pos, target.pos, h.id)
     }
@@ -135,8 +123,7 @@ function bite(m: Match, h: Hero, id: number): Reason | null {
   if (dist(h.pos, target.pos) > cfg.qRange + epsilon) return 'range'
   const from = h.pos
   if (h.breed === 'chi') {
-    // A leap can clear a tower but cannot land on one or inside an enemy plot.
-    if (!clearSegment(m, h.id, target.pos, target.pos)) return 'blocked'
+    if (!clearSegment(m, h.id, h.pos, target.pos)) return 'blocked'
     cancel(h)
     h.pos = { ...target.pos }
     fx(m, 'dash', from, h.pos, h.id)

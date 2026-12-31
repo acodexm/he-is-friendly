@@ -103,12 +103,7 @@ export class ParkRoom extends Room {
   publish(force = true) {
     const update =
       !force && this.lastPhase === this.game.phase && this.game.tick - this.lastFull < ticks(4)
-        ? delta(
-            this.game,
-            this.data.log,
-            this.published,
-            this.data.seats.map((s) => s.connected),
-          )
+        ? delta(this.game, this.data.log, this.published, view(this.data, 0).connected)
         : null
     if (update) this.broadcast('delta', update)
     else {

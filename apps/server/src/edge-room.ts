@@ -107,7 +107,9 @@ function lobby(r: StoredRoom, members: Seat[], names: string[], now: number) {
 }
 function resumeIfReady(r: StoredRoom, now: number) {
   if (!r.waiting) return
-  if (r.seats.filter((s, i) => s.connected && r.game.players[i].outAt === null).length < 2) return
+  const live = r.seats.filter((s, i) => s.connected && r.game.players[i].outAt === null)
+  // Bot-filled rooms can be played by one person, even while spectating.
+  if (!r.game.players.some((p) => p.bot) && live.length < 2) return
   r.waiting = false
   r.clock = now
   for (const s of r.seats) if (!s.connected) s.seen = now
@@ -255,7 +257,7 @@ export function view(r: StoredRoom, side: number): Frame {
     v: VERSION,
     side,
     rev: r.log.rev,
-    connected: r.seats.map((s) => s.connected),
+    connected: r.game.players.map((p, i) => p.bot || !!r.seats[i]?.connected),
     departed: r.game.players.map((p) => p.left),
     match: r.game,
     saved,

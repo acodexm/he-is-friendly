@@ -11,9 +11,10 @@ import {
   command,
   createMatch,
   gate,
-  gardenRoute,
+  walkRoute,
+  lampFor,
+  hasTerritory,
   local,
-  spawn,
   ticks,
   step,
   chair,
@@ -35,7 +36,7 @@ test('Od 2 do 10 równych ogrodów, własne kamery i symetryczne trasy do każde
     for (let s = 0; s < n; s++) {
       const to = at(s, 0, 9, n)
       assert.equal(command(m, s, { type: 'build', kind: 'water', at: to }), null)
-      const route = gardenRoute(m, s)!
+      const route = walkRoute(m, s, gate(s, n), chair(s, n))!
       paths.push(
         route.map((p) => {
           const v = local(s, p, n)
@@ -50,16 +51,16 @@ test('Od 2 do 10 równych ogrodów, własne kamery i symetryczne trasy do każde
     for (let s = 0; s < n; s++) {
       assert.ok(dist(m.players[s].hero.pos, gate(s, n)) < 1e-6)
       assert.equal(command(m, s, { type: 'move', to: chair((s + 1) % n, n) }), 'enemyYard')
-      assert.equal(command(m, s, { type: 'send', kind: 'puppy', target: s }), 'target')
+      assert.equal(command(m, s, { type: 'prank', target: s, kind: 'dig' }), 'target')
       for (const target of active(m).filter((id) => id !== s)) {
-        const d = spawn(m, target, 'york', false, s)
-        let length = 0,
-          from = gate(s, n)
-        for (const node of d.path) {
-          length += dist(node, from)
-          from = node
-        }
-        if (n > 2) assert.ok(Math.abs(length - 14) < 1e-6)
+        const lamp = lampFor(m, target)
+        assert.equal(command(m, s, { type: 'interact', target: lamp.id }), 'territory')
+        assert.equal(walkRoute(m, s, gate(s, n), chair(target, n)), null)
+        lamp.owner = s
+        const direct = walkRoute(m, s, gate(s, n), chair(target, n))!
+        assert.deepEqual(direct[0], gate(target, n))
+        assert.ok(dist(direct.at(-1)!, chair(target, n)) < 1e-8)
+        lamp.owner = target
       }
     }
     step(m)
@@ -122,8 +123,8 @@ test('10 klientów w jednym pokoju, limit, wybór celu, wspólny wynik, rewanż'
   await sync(() => latest.every((f) => f.match.phase === 'countdown'))
   advance(room.game, ticks(34))
   for (let i = 0; i < 10; i++) {
-    send(i, 2, { type: 'send', kind: 'puppy', target: (i + 1) % 10 })
-    send(i, 2, { type: 'send', kind: 'puppy', target: (i + 1) % 10 })
+    send(i, 2, { type: 'drop' })
+    send(i, 2, { type: 'drop' })
     sockets[i].send('command', {
       v: VERSION,
       round: 1,
@@ -134,15 +135,26 @@ test('10 klientów w jednym pokoju, limit, wybór celu, wspólny wynik, rewanż'
   }
   await sync(
     () =>
-      latest.every((f) => f.match.dogs.length === 10) &&
+      latest.every((f) => f.match.towers.filter((t) => t.kind === 'poop').length === 10) &&
       errors.every((x) => x.includes('duplicate') && x.includes('malformed')),
   )
-  assert.ok(latest[0].match.players.every((p) => p.coins === 180))
-  assert.ok(latest[9].match.dogs.every((d) => d.defender === (d.sender! + 1) % 10))
+  assert.ok(latest[0].match.players.every((p) => p.coins === 254))
+  for (let i = 0; i < 10; i++) send(i, 3, { type: 'interact', target: i * 3 })
+  await sync(() => latest.every((f) => f.match.players.every((p) => p.seq === 3)))
+  advance(room.game, ticks(10))
+  assert.ok(room.game.players.every((_, i) => hasTerritory(room.game, i)))
+  for (let i = 0; i < 10; i++)
+    send(i, 4, { type: 'interact', target: lampFor(room.game, (i + 1) % 10).id })
+  await sync(() => latest.every((f) => f.match.players.every((p) => p.seq === 4)))
+  advance(room.game, ticks(10))
+  for (let i = 0; i < 10; i++) send(i, 5, { type: 'prank', kind: 'bark', target: (i + 1) % 10 })
+  await sync(() => latest.every((f) => f.match.players.every((p) => p.seq === 5)))
+  advance(room.game, ticks(10))
+  await sync(() => latest.every((f) => f.match.players.every((p) => p.raids === 1 && p.patience === 86)))
   advance(room.game, ticks(724))
   await sync(() => latest.every((f) => f.match.result))
   for (const f of latest) assert.deepEqual(f.match.result, room.game.result)
-  for (let i = 0; i < 10; i++) send(i, 4, { type: 'rematch' })
+  for (let i = 0; i < 10; i++) send(i, 6, { type: 'rematch' })
   await sync(() => latest.every((f) => f.match.round === 2))
   assert.ok(
     latest.every(

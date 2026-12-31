@@ -14,6 +14,7 @@ export class MapCamera {
   normal = 1
   focus = pos(0, 8.4)
   follow = true
+  private lastFrame = 0
   building = false
   saved: { focus: Point; scale: number; follow: boolean } | null = null
   constructor(
@@ -30,10 +31,10 @@ export class MapCamera {
     const k = this.scale / this.normal
     this.width = w
     this.height = h
-    this.normal = Math.min(Math.max(34, w / 10.35), Math.max(34, h / 12.25), 88)
+    this.normal = Math.min(Math.max(38, w / 7.9), Math.max(38, h / 10.4), 87)
     this.scale = this.normal * clamp(k, 0.53, 2.1)
-    this.top = this.landscape ? 69 : w < 700 ? 108 : 95
-    this.bottom = this.landscape ? 80 : w < 700 ? 158 : 103
+    this.top = this.landscape ? 65 : w < 700 ? 116 : 98
+    this.bottom = this.landscape ? 28 : w < 700 ? 128 : 64
     if (this.building) this.forBuild()
     this.update()
   }
@@ -41,14 +42,15 @@ export class MapCamera {
     if (!this.saved) this.saved = { focus: { ...this.focus }, scale: this.scale, follow: this.follow }
     this.building = true
     this.follow = false
-    this.bottom = this.landscape ? 8 : this.width < 700 ? 208 : 177
-    this.top = this.landscape ? 66 : this.width < 700 ? 116 : 108
+    this.bottom = this.landscape ? 10 : 211
+    this.top = this.landscape ? 62 : 104
     this.scale = clamp(
-      Math.min((this.width - 16) / 3.7, (this.height - this.bottom - this.top) / (4.95 * this.ratio)),
-      61,
-      92,
+      Math.min(this.width / 9.3, (this.height - this.bottom - this.top) / (7.9 * this.ratio)),
+      32,
+      78,
     )
-    this.focus = pos(this.landscape ? 2.16 : 0, 9.55)
+    const here = this.saved.focus
+    this.focus = pos((this.landscape ? (this.width * 0.215) / this.scale : 0) + here.x, here.y)
     this.update()
   }
   unbuild() {
@@ -113,15 +115,18 @@ export class MapCamera {
     this.follow = follow
     this.update()
   }
-  track(p: Point) {
+  track(p: Point, ms: number, still: boolean, direction: Point | null) {
+    const dt = this.lastFrame ? clamp((ms - this.lastFrame) / 1000, 0, 0.12) : 0.12
+    this.lastFrame = ms
     if (!this.follow || this.building) return
     const here = local(this.side, p, this.n)
-    const sx = (this.width / this.scale) * 0.258
-    const sy = Math.max(0.9, ((this.height - this.top - this.bottom) / this.scale / this.ratio) * 0.292)
-    const x = clamp(this.focus.x, here.x - sx, here.x + sx)
-    const y = clamp(this.focus.y, here.y - sy, here.y + sy)
-    if (x === this.focus.x && y === this.focus.y) return
-    this.focus = pos(x, y)
+    const heading = direction ? local(this.side, direction, this.n) : pos(0, 0)
+    const target = pos(here.x + heading.x * 0.52, here.y - 0.42 + heading.y * 0.64)
+    const dx = target.x - this.focus.x,
+      dy = target.y - this.focus.y
+    if (Math.hypot(dx, dy) < 0.0005) return
+    const k = still || Math.hypot(dx, dy) > 9 ? 1 : 1 - Math.exp(-9 * dt)
+    this.focus = pos(this.focus.x + dx * k, this.focus.y + dy * k)
     this.update()
   }
 }

@@ -6,10 +6,14 @@ import {
   canBuild,
   contested,
   focusTime,
-  gardenRoute,
+  allied,
+  mayVisit,
+  district,
+  prankSpot,
+  interactionPoint,
+  lampFor,
   gate,
   radius,
-  slots,
   dist,
   local,
   chair,
@@ -18,6 +22,7 @@ import {
 } from '@friendly/sim'
 import type { Point } from '@friendly/protocol'
 import { colours } from './dog'
+import { objective } from '../actions'
 
 const ink = '#142d47',
   paper = '#fffcee'
@@ -125,67 +130,56 @@ export function paint(c: C, board: Board, ms: number, still: boolean) {
     c.lineWidth = line
     c.stroke()
   }
+  const hero = board.point(side, h.pos)
+  const target = focus.target ?? (side === 0 ? 1 : 0)
+  const goal = objective(frame, target)
+  const overview = n > 2 && S < 36
+  // Soft circles show the territory that pays for supplies and powers defences.
+  for (const o of m.places) {
+    if (o.owner === null || o.kind === 'lamp') continue
+    if (n > 2 && (!focus.building || !allied(m, side, o.owner))) continue
+    const col = colours[m.players[o.owner].team]
+    c.save()
+    c.setLineDash(allied(m, side, o.owner) ? [7, 6] : [3, 7])
+    const guide = focus.building && allied(m, side, o.owner)
+    radiusRing(
+      o.pos,
+      B.mark.reach,
+      col + (guide ? 'ec' : '9a'),
+      col + (guide ? '39' : '18'),
+      guide ? 3 : 1.75,
+    )
+    c.restore()
+  }
   if (focus.building) {
-    const at = focus.slot
-    const block =
-      at && focus.kind && focus.kind !== 'poop' && !canBuild(m, side, at, focus.kind) ? at : undefined
-    const path = gardenRoute(m, side, gate(side, n), block)
-    const w = S * 0.905,
-      h = w * map.ratio
-    for (const slot of slots(side, n)) {
-      const a = screen(slot, 0.091)
-      const selected = at && dist(at, slot) < 0.01
-      const existing = m.towers.some((t) => dist(t.pos, slot) < 0.01)
-      if (existing) continue
-      const reason = canBuild(m, side, slot, focus.kind ?? 'poop')
-      box(
-        c,
-        a.x - w / 2,
-        a.y - h / 2,
-        w,
-        h,
-        7,
-        reason ? '#e3503938' : selected ? '#ffe76e9e' : '#f8ffed38',
-        reason ? '#be4427' : selected ? '#ffe655' : '#f9ffec',
-        selected ? 4 : 2,
+    const selected = focus.slot
+    if (selected && focus.kind) {
+      const ok = !canBuild(m, side, selected, focus.kind)
+      const marker = screen(selected, 0.125)
+      radiusRing(
+        selected,
+        radius(p, focus.kind),
+        ok ? '#fff8c6' : '#f45943',
+        ok ? '#fdf96436' : '#ef5b4937',
+        2.4,
       )
-      text(
-        c,
-        reason ? '×' : selected ? '✓' : '+',
-        a.x,
-        a.y + 1,
-        clamp(S * 0.402, 17, 28),
-        reason ? '#ff8b67' : selected ? '#ffe753' : paper,
-      )
+      radiusRing(selected, 0.52, ink, ok ? '#fdde43' : '#ff8465', 2)
+      text(c, ok ? '✓' : '×', marker.x, marker.y, 20)
     }
-    if (path) {
-      c.save()
-      const points = [gate(side, n), ...path]
-      c.beginPath()
-      for (const [i, tile] of points.entries()) {
-        const a = screen(tile, 0.094)
-        if (i === 0) c.moveTo(a.x, a.y)
-        else c.lineTo(a.x, a.y)
-      }
-      c.setLineDash([6, 11])
-      c.lineDashOffset = still ? 0 : -ms / 42
-      c.strokeStyle = ink
-      c.lineWidth = 5
-      c.stroke()
-      c.strokeStyle = '#ffec77'
-      c.lineWidth = 2.7
-      c.stroke()
-      c.restore()
-    }
-    if (at && focus.kind) radiusRing(at, radius(p, focus.kind), '#fff4a8', '#ffed7430', 2.2)
   } else if (focus.towerId) {
     const t = m.towers.find((t) => t.id === focus.towerId)
     if (t) radiusRing(t.pos, radius(p, t.kind), '#fff999', '#ffeb5229')
   }
   for (const o of m.places) {
     const pos = screen(o.pos, { tree: 2.6, lamp: 2.42, hydrant: 1.55, statue: 2.16 }[o.kind])
-    if (o.owner !== null) badge(c, pos.x, pos.y - 7, o.owner, 11)
-    else if (m.tick >= ticks(B.open) && !focus.building) {
+    if (o.owner !== null) {
+      const owner = m.players[o.owner]
+      const overlap = dist(o.pos, owner.hero.pos) < 1.17 && owner.outAt === null
+      const col = colours[owner.team]
+      if (overview || overlap || (n > 2 && o.kind !== 'lamp'))
+        radiusRing(o.pos, 0.51, col, col + '38', 2.8)
+      else badge(c, pos.x, pos.y - 7, owner.team, 11)
+    } else if (m.tick >= ticks(B.open) && !focus.building) {
       const q = screen(o.pos, 0.07)
       c.save()
       c.setLineDash([3.5, 4.2])
@@ -199,9 +193,72 @@ export function paint(c: C, board: Board, ms: number, still: boolean) {
     }
     if (contested(m, o.id)) text(c, 'Spór!', pos.x, pos.y - 29, 15, '#ffe05c')
   }
+  if (!focus.building && !focus.aim && p.outAt === null && h.hp > 0 && m.tick >= 0) {
+    const area = district(hero, n)
+    const final = interactionPoint(m, h) ?? goal.to
+    const toZone = district(final, n)
+    const waypoint =
+      area !== toZone && (area >= 0 || toZone >= 0) ? gate(area >= 0 ? area : toZone, n) : null
+    const dest = waypoint && dist(waypoint, hero) > 0.88 ? waypoint : final
+    const a = screen(hero, 0.1),
+      q = screen(dest, 0.1)
+    if (h.path.length && h.intent.type !== 'move') {
+      c.save()
+      c.beginPath()
+      c.moveTo(a.x, a.y)
+      for (const path of h.path) {
+        const v = screen(path, 0.08)
+        c.lineTo(v.x, v.y)
+      }
+      c.setLineDash([2, 12])
+      c.lineDashOffset = still ? 0 : -ms / 60
+      c.lineWidth = 4
+      c.strokeStyle = '#fff9cecb'
+      c.stroke()
+      c.restore()
+    }
+    const upper = map.landscape ? 85 : 144,
+      lower = H - (map.landscape ? 66 : 175)
+    const shown = q.x > 23 && q.x < W - 23 && q.y > upper && q.y < lower
+    const y = clamp(q.y, upper, Math.max(upper, lower))
+    if (!shown && dist(dest, hero) > 1.3 && h.intent.type !== 'move') {
+      const x = clamp(q.x, 25, W - 25)
+      c.save()
+      c.translate(x, y)
+      c.rotate(Math.atan2(q.y - y, q.x - x))
+      c.translate(still ? 0 : Math.sin(ms / 260) * 2.1, 0)
+      c.beginPath()
+      c.moveTo(12, 0)
+      c.lineTo(-8, -10)
+      c.lineTo(-4, 0)
+      c.lineTo(-8, 10)
+      c.closePath()
+      c.fillStyle = '#ffdc33'
+      c.strokeStyle = ink
+      c.lineWidth = 2.7
+      c.fill()
+      c.stroke()
+      c.restore()
+    } else if (
+      shown &&
+      dist(dest, hero) > 1.05 &&
+      h.intent.type !== 'move' &&
+      h.intent.type !== 'attack'
+    ) {
+      radiusRing(dest, 0.71 + (still ? 0 : 0.065 * Math.sin(ms / 260)), '#fff6b8', '#ffcb2926', 2.7)
+    }
+    if (mayVisit(m, side, target) && h.intent.type !== 'prank') {
+      for (const kind of ['dig', 'bark', 'sausage'] as const) {
+        const spot = prankSpot(kind, target, n)
+        const v = screen(spot, kind === 'dig' ? 0.2 : 1.31)
+        const label = kind === 'dig' ? 'Dół' : kind === 'sausage' ? 'Grill' : 'Hau!'
+        text(c, label, v.x, v.y, 14, '#ffe45b')
+      }
+    }
+  }
   for (const [s, j] of m.players.entries()) {
     const o = screen(chair(s, n), 1.69)
-    const colour = colours[s]
+    const colour = colours[j.team]
     const reaction =
       j.patience <= 10
         ? 'Dzwonię po straż!'
@@ -214,10 +271,29 @@ export function paint(c: C, board: Board, ms: number, still: boolean) {
               : ''
     if (j.outAt === null && reaction && m.effects.some((f) => f.kind === 'raid' && f.side === s))
       text(c, reaction, o.x, o.y - 18, 15)
-    if (s !== side && n > 2) {
+    if (s !== side && j.outAt === null && (n <= 2 || s === target)) {
+      const atGate = screen(gate(s, n), 0.66)
+      const locked = !mayVisit(m, side, s)
+      const wait = Math.ceil((j.guardedUntil - m.tick) / B.hz)
+      const label = wait > 0 ? 'Ochrona ' + wait + ' s' : locked ? 'Zamknięte' : 'Otwarte!'
+      if (
+        !focus.building &&
+        h.intent.type !== 'prank' &&
+        dist(hero, gate(s, n)) > 1.75 &&
+        !m.effects.some((f) => f.kind === 'raid' && f.side === s)
+      )
+        text(c, label, atGate.x, atGate.y - (n > 2 ? 36 : 4), 13, locked ? paper : '#ffdf4d')
+    }
+    if (s === side && !allied(m, side, lampFor(m, s).owner) && j.outAt === null) {
+      const a = screen(gate(s, n), 0.76)
+      text(c, 'Obcy znak!', a.x, a.y - 15, 14, '#ffd64b')
+    }
+    if (s !== side && n > 2 && (!overview || s === target) && j.outAt === null) {
       const z = screen(gate(s, n), 0.6)
-      badge(c, z.x, z.y - 9, s, 12)
-      text(c, String(j.patience), z.x, z.y + 12, 13)
+      badge(c, z.x, z.y - 9, j.team, 12)
+      text(c, String(j.patience), z.x, z.y + 12, 13, allied(m, s, side) ? '#c7ffbf' : paper)
+      if (s === target && m.lineup.size > 1 && !overview)
+        text(c, j.name.split(' •')[0].slice(0, 10), z.x, z.y + 28, 12, '#ffe45b')
     }
     if (j.outAt !== null) continue
     const dog = j.hero
@@ -237,40 +313,57 @@ export function paint(c: C, board: Board, ms: number, still: boolean) {
       text(c, 'Zzz', q.x, y)
       continue
     }
-    const self = s === side,
-      w = self ? 68 : 48
+    const self = s === side
+    if (self && n > 2 && !dog.focus && dog.slow <= m.tick) {
+      // A contrasting arrow still identifies your dog among same-colour scarves.
+      c.beginPath()
+      c.moveTo(q.x - 7, q.y + r * map.ratio + 14)
+      c.lineTo(q.x, q.y + r * map.ratio + 4)
+      c.lineTo(q.x + 7, q.y + r * map.ratio + 14)
+      c.closePath()
+      c.strokeStyle = ink
+      c.lineWidth = 4
+      c.stroke()
+      c.fillStyle = '#ffde42'
+      c.fill()
+    }
+    if (!self && overview && !dog.focus && dog.hp === dog.maxHp) {
+      badge(c, q.x, y - 11, j.team, 9)
+      continue
+    }
+    const w = self ? (overview ? 50 : 68) : overview ? 34 : 48
     const base = y - (self ? 34 : 18)
     box(c, q.x - w / 2 - 2, base - 1, w + 4, self ? 24 : 11, 6, ink)
-    bar(c, q.x - w / 2, base + 1, w, 7, dog.hp, dog.maxHp, self ? '#71ef88' : '#ff967d')
+    bar(c, q.x - w / 2, base + 1, w, 7, dog.hp, dog.maxHp, allied(m, side, s) ? '#71ef88' : '#ff967d')
     if (self) {
       bar(c, q.x - w / 2, base + 9, w, 6, dog.energy, dog.energyMax, '#46dafa')
       bar(c, q.x - w / 2, base + 15, w, 6, dog.bladder, dog.bladderMax, '#ffde42')
     }
-    badge(c, q.x - w / 2 - 7, base + (self ? 11 : 5), s, self ? 11 : 10)
+    badge(c, q.x - w / 2 - 7, base + (self ? 11 : 5), j.team, self ? 11 : 10)
     if (dog.stun > Math.max(0, m.tick)) text(c, '✦ ✦', q.x, base - 12, 14, '#ffe467')
+    if (dog.slow > Math.max(0, m.tick))
+      text(c, 'Wolniej · ' + Math.ceil((dog.slow - m.tick) / B.hz) + ' s', q.x, q.y + 17, 13, '#ffe272')
     if (dog.focus > 0) {
       const v = dog.focus / focusTime(m, s)
       const label =
-        dog.intent.type === 'mark' ? 'Oznaczanie' : dog.intent.type === 'drink' ? 'Picie' : 'Do budy'
-      text(c, label, q.x, base - 21, 14)
-      bar(c, q.x - 37, base - 12, 74, 7, v, 1, '#ffdc3f')
+        dog.intent.type === 'mark'
+          ? 'Oznaczanie'
+          : dog.intent.type === 'drink'
+            ? 'Picie'
+            : dog.intent.type === 'prank'
+              ? { dig: 'Kopanie', bark: 'Hau! Hau!', sausage: 'Kradzież' }[dog.intent.kind]
+              : 'Do budy'
+      if (self || !overview) text(c, label, q.x, base - 21, 14)
+      const line = overview ? 42 : 74
+      bar(c, q.x - line / 2, base - 12, line, 7, v, 1, '#ffdc3f')
     }
     if (dog.shield || dog.invulnerable > Math.max(0, m.tick)) radiusRing(a, 0.79, '#e7ffff', '#85dbf452')
   }
-  for (const d of m.dogs) {
-    const a = screen(board.point(d.id, d.pos), 1.027)
-    const col = d.neutral ? '#fff5cd' : colours[d.sender!]
-    bar(c, a.x - 13, a.y - 7, 26, 5, d.hp, d.maxHp, col)
-    if (d.stun > m.tick || d.lure > m.tick || d.distraction > m.tick)
-      text(c, d.stun > m.tick ? '✦' : '◉', a.x, a.y - 13, 13, '#fff291')
-    else if (d.sender !== null && n > 2) badge(c, a.x - 15, a.y - 5, d.sender, 7)
-  }
   for (const t of m.towers) {
     const a = screen(t.pos, t.kind === 'granny' ? 1.945 : t.kind === 'poop' ? 0.81 : 1.37)
-    if (t.off > m.tick)
-      text(c, '⊘ ' + Math.ceil((t.off - m.tick) / B.hz) + ' s', a.x, a.y - 5, 13, '#ff9068')
-    else if (t.kind === 'poop' || t.up)
-      text(c, t.kind === 'poop' ? '×' + t.uses : '★', a.x, a.y - 3, 14, '#ffe24b')
+    if (t.off > m.tick) text(c, 'Brak znaku', a.x, a.y - 5, 13, '#ff9068')
+    else if (t.up) text(c, '★', a.x, a.y - 3, 14, '#ffe24b')
+    else if (t.kind === 'poop') radiusRing(t.pos, B.towers.poop.range, '#613c2dad', '#ffb4602e', 1.8)
   }
   if (m.boss && m.boss.hp > 0) {
     const a = screen(m.boss.pos, 1.93)
@@ -286,7 +379,7 @@ export function paint(c: C, board: Board, ms: number, still: boolean) {
     c.stroke()
     c.beginPath()
     c.arc(dest.x, dest.y, 3, 0, Math.PI * 2)
-    c.fillStyle = colours[side]
+    c.fillStyle = colours[p.team]
     c.fill()
   }
   if (h.intent.type === 'mark') {
@@ -349,8 +442,9 @@ export function paint(c: C, board: Board, ms: number, still: boolean) {
         f.kind === 'level'
           ? 'Poziom ' + f.value + '!'
           : (f.kind === 'raid' ? '−' : '+') + Math.round(f.value),
-        z.x,
-        z.y - 25 - (still ? 0 : k * 31),
+        f.kind === 'level' && f.side === side ? screen(hero).x : z.x,
+        (f.kind === 'level' && f.side === side ? screen(hero, 1.6).y - 44 : z.y - 25) -
+          (still ? 0 : k * 31),
         19,
         f.kind === 'raid' ? '#ff8065' : '#ffe052',
       )
@@ -386,8 +480,8 @@ export function paint(c: C, board: Board, ms: number, still: boolean) {
     } else if (f.kind === 'freeze' || f.kind === 'shield') {
       radiusRing(f.from, 0.92, '#edffff', '#96eaff52', 3)
       text(c, f.kind === 'freeze' ? 'Nie idę!' : 'Osłona', a.x, a.y - 36, 15, '#e1ffff')
-    } else if (f.kind === 'disable') {
-      text(c, 'Cisza!', z.x, z.y - 30, 15, '#ffe45f')
+    } else if (f.kind === 'evict' && !m.effects.some((e) => e.kind === 'raid' && e.tick === f.tick)) {
+      text(c, 'Za furtkę!', z.x, z.y - 36, 15, '#ffe45f')
     } else if (f.kind === 'poop') {
       text(c, 'Fuj!', z.x, z.y - 25, 14)
     } else if (f.kind === 'return' || f.kind === 'revive' || f.kind === 'drink') {

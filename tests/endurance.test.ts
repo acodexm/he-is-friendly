@@ -204,19 +204,22 @@ test(
     }
     async function defend() {
       for (const s of [0, 1])
-        for (const x of [-1, 1]) await send(s, { type: 'build', kind: 'water', at: at(s, x, 9) })
+        for (const x of [-1, 1]) await send(s, { type: 'build', kind: 'water', at: at(s, x * 1.65, 9) })
       await checkState()
-      await jump(B.open)
       for (const s of [0, 1]) await send(s, { type: 'interact', target: s * 4 })
+      await jump(B.payout)
+      for (const s of [0, 1]) await send(s, { type: 'interact', target: s * 4 + 1 })
+      await jump(B.payout)
+      for (const s of [0, 1]) await send(s, { type: 'interact', target: s * 4 + 3 })
       await jump(B.payout)
     }
     await defend()
     for (let i = 0; i < 70 && !copy.result; i++) {
       for (const [s, p] of copy.players.entries()) {
         const tower = copy.towers.find((t) => t.side === s && !t.up)
-        if (tower && p.coins >= price(p, tower.kind) + B.recruits.puppy.cost)
-          await send(s, { type: 'upgrade', id: tower.id })
-        await send(s, { type: 'send', kind: 'puppy' })
+        if (tower && p.coins >= price(p, tower.kind)) await send(s, { type: 'upgrade', id: tower.id })
+        await send(s, { type: 'steer', direction: at(s, 0, -1) })
+        await send(s, { type: 'steer', direction: { x: 0, y: 0 } })
         if (p.choices.length) await send(s, { type: 'perk', perk: p.choices[0] })
         if (
           p.level >= B.xp.ultimate &&
@@ -259,14 +262,14 @@ test(
     }
     t.diagnostic('Po każdym z pięciu rewanżów ' + JSON.stringify(baseline))
 
-    // Stop mid-match with an active event, an unspent offer, a live attacker
+    // Stop mid-match with an active event, an unspent offer, a fresh trap
     // and a recall in progress. Both clients leave through the public SDK.
     await defend()
-    await jump(230)
-    await send(0, { type: 'send', kind: 'york' })
+    await jump(240)
+    await send(0, { type: 'drop' })
     await send(1, { type: 'recall' })
     await jump(0.5)
-    assert.ok(copy.park && copy.boss && copy.dogs.length && copy.towers.length)
+    assert.ok(copy.park && copy.boss && copy.towers.some((t) => t.kind === 'poop'))
     assert.ok(copy.players.some((p) => p.pending > 0 && p.choices.length === 3))
     assert.equal(copy.players[1].hero.focus, ticks(0.5))
     await host.room.leave()
