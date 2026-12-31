@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
+import {
+  siteResponse,
+  VERSION as v,
+  type SiteRequest,
+  type Command,
+  type Frame,
+} from '@friendly/protocol'
+import { at, replay, ticks } from '@friendly/sim'
+
+const address = process.argv[2]
+if (!address?.startsWith('https://')) throw Error('Podaj adres HTTPS własnego wdrożenia Sites.')
+const origin = new URL(address).origin
+const timings: number[] = []
+const commandTimes: number[] = []
+let transfers = 0,
+  deltas = 0
+async function request(op: SiteRequest) {
+  const before = performance.now()
+  const response = await fetch(origin + '/api/rooms', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: origin },
+    body: JSON.stringify(op),
+    signal: AbortSignal.timeout(11000),
+  })
+  const raw = await response.json()
+  if (!response.ok) throw Error(String(response.status) + ' ' + raw.error)
+  const elapsed = performance.now() - before
+  if (op.type === 'pulse') {
+    if (op.packets.length) commandTimes.push(elapsed)
+    else timings.push(elapsed)
+  }
+  return siteResponse.parse(raw)
+}
+const host = await request({ type: 'create', name: 'Spacer 1', capacity: 10, v })
+const code = host.code
+type Member = { token: string; frame: Frame; seq: number }
+const visitors: Member[] = [{ token: host.token!, frame: host.frame!, seq: 0 }]
+async function update(a: Member, cmd?: Command, full = false) {
+  const f = a.frame
+  const p = await request({
+    type: 'pulse',
+    v,
+    code,
+    token: a.token,
+    round: f.match.round,
+    rev: full ? -1 : f.rev,
+    tick: f.match.tick,
+    packets: cmd ? [{ v, round: f.match.round, seq: ++a.seq, cmd }] : [],
+  })
+  assert.deepEqual(p.rejected, [])
+  if (p.frame) {
+    a.frame = p.frame
+    transfers++
+  } else {
+    assert.ok(p.delta)
+    assert.ok(replay(f, p.delta))
+    deltas++
+  }
+}
+const everyone = (fn: (m: Member, i: number) => Promise<void>) => Promise.all(visitors.map(fn))
+const leave = (a: Member) => request({ type: 'exit', v, code, token: a.token })
+const percentile = (v: number[], n: number) =>
+  Math.round([...v].sort((a, b) => a - b)[Math.floor((v.length - 1) * n)])
+try {
+  for (let i = 1; i < 10; i++) {
+    const r = await request({ type: 'join', v, name: 'Spacer ' + (i + 1), code })
+    visitors.push({ token: r.token!, frame: r.frame!, seq: 0 })
+    if (i === 5) await everyone((a) => update(a))
+  }
+  assert.equal(new Set(visitors.map((a) => a.token)).size, 10)
+  await assert.rejects(request({ v, type: 'join', code, name: 'Poza limitem' }), /409 full/)
+  await everyone((a) => update(a, { type: 'ready', breed: 'lab', trait: a.frame.match.traits[0] }))
+  await everyone((a) => update(a))
+  assert.ok(visitors.every((a) => a.frame.match.phase === 'countdown'))
+  const start = performance.now()
+  while (visitors.some((a) => a.frame.match.tick < 0)) {
+    await delay(350)
+    await everyone((a) => update(a))
+  }
+  await everyone((a, i) => update(a, { type: 'move', to: at(i, -1.7, 9, 10) }))
+  await everyone((a, i) => update(a, { type: 'build', kind: 'water', at: at(i, 1, 9, 10) }))
+  await everyone((a) => update(a, undefined, true))
+  assert.ok(
+    visitors.every(
+      (a) => a.frame.match.towers.length === 10 && a.frame.match.players.every((p) => p.coins === 120),
+    ),
+  )
+  const stamped = visitors.map((a) => a.frame.match.tick)
+  const skew = Math.max(...stamped) - Math.min(...stamped)
+  await everyone(async (a, i) => {
+    await delay(i * 30)
+    while (a.frame.match.tick < ticks(31)) {
+      const t = performance.now()
+      await update(a)
+      assert.ok(a.frame.connected.every(Boolean))
+      await delay(Math.max(0, 350 - (performance.now() - t)))
+    }
+  })
+  await everyone((a, i) => update(a, { type: 'send', kind: 'puppy', target: (i + 1) % 10 }))
+  await everyone((a) => update(a, undefined, true))
+  assert.ok(visitors.every((a) => a.frame.match.players.every((p) => p.income === 2 && p.coins === 100)))
+  assert.ok(visitors.every((a) => a.frame.match.dogs.length === 10))
+  console.log(
+    JSON.stringify({
+      users: 10,
+      eleventh: 'rejected',
+      commands: commandTimes.length,
+      skewMs: skew * 50,
+      realtimeSeconds: Math.round((performance.now() - start) / 1000),
+      full: transfers,
+      deltas,
+      p50Ms: percentile(timings, 0.5),
+      p95Ms: percentile(timings, 0.95),
+      concurrentCommandP95Ms: percentile(commandTimes, 0.95),
+    }),
+  )
+} finally {
+  for (const visitor of visitors) await leave(visitor).catch(() => {})
+}

@@ -2,7 +2,7 @@ import type { Breed, Defence, Perk, Recruit, Skill, Trait } from '@friendly/prot
 
 // Distances in tiles, durations in seconds. See docs/BALANS.md for the change log.
 export const BALANCE = {
-  version: '0.1.0',
+  version: '0.1.2',
   hz: 20,
   countdown: 3,
   open: 30,
@@ -63,7 +63,7 @@ export const BALANCE = {
   heroes: {
     lab: {
       hp: 260,
-      attack: 20,
+      attack: 25,
       speed: 2.7,
       heal: 10,
       qDamage: 40,
@@ -78,7 +78,7 @@ export const BALANCE = {
     },
     chi: {
       hp: 150,
-      attack: 28,
+      attack: 22,
       speed: 3.5,
       bigBonus: 0.2,
       qRange: 3,
@@ -91,7 +91,7 @@ export const BALANCE = {
     },
     husky: {
       hp: 195,
-      attack: 22,
+      attack: 23,
       speed: 3.1,
       control: 0.5,
       qRange: 4,

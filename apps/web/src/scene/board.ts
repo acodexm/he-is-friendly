@@ -104,7 +104,8 @@ export class Board {
       visible.add(p.hero.id)
     }
     for (const d of m.dogs) {
-      this.sample(d.id, d.pos, now, d.path.length ? heading(d.pos, d.path[0]) : 0)
+      const next = (d.lure > m.tick ? d.lurePath : d.path)[0]
+      this.sample(d.id, d.pos, now, next ? heading(d.pos, next) : 0)
       visible.add(d.id)
     }
     for (const id of this.tracks.keys()) if (!visible.has(id)) this.tracks.delete(id)
@@ -247,7 +248,15 @@ export class Board {
       const offset = idx === 0 ? 0 : Math.min(0.37, 0.154 * Math.sqrt(idx)) * (idx % 2 ? 1 : -1)
       const x = point.x + Math.cos(track.heading) * offset,
         z = point.y - Math.sin(track.heading) * offset
-      this.crowd.put(d, x, z, track.heading, t, d.stun > m.tick || track.speed < 0.001, still)
+      this.crowd.put(
+        d,
+        x,
+        z,
+        track.heading,
+        t,
+        d.stun > m.tick || (d.lure > m.tick && !d.lurePath.length) || track.speed < 0.001,
+        still,
+      )
       this.shadow({ x, y: z }, 0.91)
     }
     this.crowd.finish()

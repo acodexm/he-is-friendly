@@ -4,9 +4,13 @@ import { bed, dist, inYard, active } from './map'
 import { has, gainXp } from './economy'
 import { fx } from './match'
 
+// Do not leave a phantom sliver of HP or delay a cast by one step after a
+// sequence of fractional gains such as ten ticks of +0.7 energy at the kennel.
+const resource = (value: number) => Math.round(value * 1e8) / 1e8
+
 export function heal(h: Hero, amount: number) {
   if (h.hp > 0)
-    h.hp = Math.min(h.maxHp, h.hp + amount * (h.trait === 'foodie' ? 1 + B.traits.foodie : 1))
+    h.hp = Math.min(h.maxHp, resource(h.hp + amount * (h.trait === 'foodie' ? 1 + B.traits.foodie : 1)))
 }
 export function restTime(p: Player) {
   const base = p.hero.trait === 'sleepy' ? B.traits.sleepy : B.combat.rest
@@ -74,8 +78,8 @@ function applyDamage(
   if (f.hp <= 0 && (!('damage' in f) || m.boss !== f || f.hit !== m.tick)) return
   if ('breed' in f) {
     const absorbed = Math.min(f.shield, amount)
-    amount -= absorbed
-    f.shield -= absorbed
+    amount = resource(amount - absorbed)
+    f.shield = resource(f.shield - absorbed)
     if (amount <= 0) return
     if (f.focus > 0 || f.intent.type === 'recall') cancel(f)
   }
@@ -85,7 +89,7 @@ function applyDamage(
     f.target = attacker
   }
   f.hit = m.tick
-  f.hp = Math.max(0, f.hp - amount)
+  f.hp = Math.max(0, resource(f.hp - amount))
   if (f.hp > 0 || 'damage' in f) return
   fx(m, 'flee', f.pos, f.pos, 'breed' in f ? f.id : f.defender)
   if ('breed' in f) {
@@ -122,10 +126,10 @@ export function regen(m: Match, s: Side) {
   }
   const home = dist(h.pos, bed(s, m.players.length)) <= B.combat.bedRange + 1e-8
   const regen = (B.combat.regen + (has(p, 'fit') ? B.perks.fit : 0)) * (home ? B.combat.bedRegen : 1)
-  h.energy = Math.min(h.energyMax, h.energy + regen / HZ)
+  h.energy = Math.min(h.energyMax, resource(h.energy + regen / HZ))
   h.bladder = Math.min(
     h.bladderMax,
-    h.bladder + (B.mark.regen * (m.park?.kind === 'rain' ? B.events.rainFactor : 1)) / HZ,
+    resource(h.bladder + (B.mark.regen * (m.park?.kind === 'rain' ? B.events.rainFactor : 1)) / HZ),
   )
   if (home) heal(h, (h.maxHp * B.combat.bedHeal) / HZ)
   // Healing covers the elapsed interval ending at this tick, including the last one.

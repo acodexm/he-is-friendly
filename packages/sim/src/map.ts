@@ -57,8 +57,12 @@ export function moveAlong(from: Point, path: Point[], distance: number) {
   while (path.length > 0 && distance > 0) {
     const dst = path[0],
       d = dist(p, dst)
-    p = approach(p, dst, distance)
-    if (d <= distance) path.shift()
+    // Rotated plots can differ by a few ulps. A tile takes the same number
+    // of simulation steps regardless of which way its gate faces.
+    if (d <= distance + 1e-8) {
+      p = { ...dst }
+      path.shift()
+    } else p = approach(p, dst, distance)
     distance -= d
   }
   return p

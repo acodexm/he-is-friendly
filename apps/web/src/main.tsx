@@ -257,6 +257,10 @@ function App() {
       setMode(normal)
       return
     }
+    if (frame.match.phase === 'prep' || frame.match.phase === 'countdown') {
+      warn(ERRORS.closed)
+      return
+    }
     if (k === 'r' && p.level < B.xp.ultimate) {
       warn(ERRORS.level)
       return
@@ -529,4 +533,6 @@ function App() {
     </>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+const root = createRoot(document.getElementById('root')!)
+root.render(<App />)
+if (import.meta.hot) import.meta.hot.dispose(() => root.unmount())

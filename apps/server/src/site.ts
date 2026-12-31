@@ -1,4 +1,10 @@
-import { siteRequest, type SiteRequest, type SiteResponse } from '@friendly/protocol'
+import {
+  VERSION,
+  siteRequest,
+  type Packet,
+  type SiteRequest,
+  type SiteResponse,
+} from '@friendly/protocol'
 import { applyRequest, newRoom, view, PublicError, GRACE, type StoredRoom } from './edge-room'
 
 interface Statement {
@@ -38,6 +44,48 @@ async function throttle(db: Bindings['DB'], ip: string, op: 'create' | 'join') {
     // Room codes and sleeping checkpoints have no automatic expiry.
   }
 }
+// A SQL append fixes command order across separate Worker instances. Only the
+// server clock and the credential digest are recorded. Each caller evaluates
+// the same prefix of the command stream with the shared, authoritative rules.
+type Pending = { hash: string; at: number; packets: Packet[] }
+const appendSql = `UPDATE live_rooms
+ SET revision=revision+1, payload=json_insert(json_insert(payload,'$.queue',json('[]')), '$.queue[#]',json(?))
+ WHERE code=? AND coalesce(json_array_length(payload,'$.queue'),0)<32
+ AND EXISTS (SELECT 1 FROM json_each(payload,'$.seats') AS s
+ WHERE json_extract(s.value,'$.hash')=? AND json_extract(s.value,'$.connected')=1)
+ RETURNING revision,expires,payload`
+
+function unpack(row: Row, code: string, takeLast = false) {
+  const room = JSON.parse(row.payload) as StoredRoom & { queue?: Pending[] }
+  const pending = room.queue ?? []
+  delete room.queue
+  const current = takeLast ? pending.pop() : undefined
+  let stamp = room.clock
+  for (const order of pending) {
+    stamp = Math.max(stamp, order.at)
+    try {
+      applyRequest(
+        room,
+        {
+          v: VERSION,
+          type: 'pulse',
+          token: '',
+          code,
+          tick: 0,
+          round: 0,
+          rev: -1,
+          packets: order.packets,
+        },
+        order.hash,
+        stamp,
+      )
+    } catch (e) {
+      // Expired sessions and rate-limited orders have no effect on other players.
+      if (!(e instanceof PublicError)) throw e
+    }
+  }
+  return { room, current, stamp }
+}
 export async function exchange(db: Bindings['DB'], op: SiteRequest, ip: string): Promise<SiteResponse> {
   const token = ('token' in op ? op.token : null) ?? crypto.randomUUID()
   const hash = await digest(token)
@@ -55,8 +103,23 @@ export async function exchange(db: Bindings['DB'], op: SiteRequest, ip: string):
     }
     throw new PublicError(503, 'busy')
   }
-  // A successful compare-and-swap is the linearization point of a purchase or
-  // join. Losing contenders re-read and validate against the winning command.
+  // In-game orders take one DB round trip even for a simultaneous volley.
+  // Membership changes use a bounded compare-and-swap below, compacting all
+  // outstanding orders as part of the same transaction. The 1.2 s heartbeats
+  // also take a checkpoint, so replay cost stays bounded even on long matches.
+  if (
+    op.type === 'pulse' &&
+    op.packets.length > 0 &&
+    op.packets.every(({ cmd }) => !['restore', 'fresh', 'rematch'].includes(cmd.type))
+  ) {
+    const event: Pending = { hash, at: Date.now(), packets: op.packets }
+    const row = await db.prepare(appendSql).bind(JSON.stringify(event), op.code, hash).first<Row>()
+    if (row) {
+      const { room, current, stamp } = unpack(row, op.code, true)
+      if (!current || current.hash !== hash) throw new PublicError(503, 'offline')
+      return applyRequest(room, op, hash, Math.max(stamp, current.at)).answer
+    }
+  }
   for (let attempt = 0; attempt < 12; attempt++) {
     const row = await db
       .prepare('SELECT revision,expires,payload FROM live_rooms WHERE code=?')
@@ -64,8 +127,8 @@ export async function exchange(db: Bindings['DB'], op: SiteRequest, ip: string):
       .first<Row>()
     const now = Date.now()
     if (!row) throw new PublicError(410, 'expired')
-    const room = JSON.parse(row.payload) as StoredRoom
-    const { changed, answer } = applyRequest(room, op, hash, now)
+    const { room, stamp } = unpack(row, op.code)
+    const { changed, answer } = applyRequest(room, op, hash, Math.max(stamp, now))
     if (!changed) return answer
     const result = await db
       .prepare(
