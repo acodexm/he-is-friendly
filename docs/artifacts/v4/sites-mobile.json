@@ -1,0 +1,22 @@
+{
+  "platform": "sites",
+  "formation": "3 × 3",
+  "bots": 4,
+  "reattachedTest": true,
+  "laterDecisions": 28,
+  "ios": "iPhone 14 · iOS 27.0 Simulator / Safari",
+  "android": "Pixel 6 · Android 15 AVD / WebView 124.0.6367.219",
+  "viewportAndroid": [
+    412,
+    770
+  ],
+  "awayMs": 10280,
+  "disconnected": false,
+  "back": 20,
+  "attempts": 17,
+  "bonus": true,
+  "result": "Gracz Serce Żarty Poz. Burek • bot 74 6 1120 8 Keks • bot 56 6 1449 7 Pestka 52 13 884 13 Ruda • bot 0 6 1225 8 Łatka • bot 0 5 1080 7 Bruno 0 0 657 1",
+  "end": "Koniec cierpliwości · 7:07",
+  "rematch": true,
+  "errors": []
+}

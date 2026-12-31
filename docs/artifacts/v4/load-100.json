@@ -1,0 +1,17 @@
+{
+  "rooms": 10,
+  "users": 100,
+  "duration": 30,
+  "inputsHz": 5,
+  "framesHz": 9.99,
+  "worstGroupP95Ms": 103,
+  "worstGroupP99Ms": 107,
+  "ack95ms": 100,
+  "commands": 14500,
+  "acks": 14500,
+  "rejected": 0,
+  "drops": 0,
+  "serverCpuPercent": 10,
+  "eventLoopP99Ms": 12,
+  "rssMB": 152
+}

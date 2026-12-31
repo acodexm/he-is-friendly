@@ -4,6 +4,19 @@
 
 Specyfikacja dla Codex • MVP 0.1 • roboczy tytuł angielski „He's Friendly!”
 
+## Aktualizacja 0.2.0 z 31 grudnia 2026
+
+Poniższa zmiana zasad ma pierwszeństwo przed pierwotnym opisem MVP. Sekcje 1–13 zachowano jako materiał źródłowy.
+
+- Każdy gracz prowadzi jednego psa. Usunięto rekrutację, armie i automatyczne gryzienie rywali. Gracz oznacza punkt w parku, przejmuje latarnię i osobiście robi psikusa w ogrodzie. Odbicie latarni wyrzuca intruzów. Przy rozliczaniu w tym samym kroku pierwszeństwo ma obrona.
+- Po odliczaniu park jest otwarty. Bot nie ściga gracza i przed pierwszą wizytą daje czas na naukę. Budowa jest opcjonalna. Obrony można rozstawić swobodnie w ogrodzie lub w zasięgu znaku drużyny w parku. Kupa zostaje pod łapami w dowolnym miejscu i działa także na właściciela oraz jego drużynę.
+- Joystick, WASD i strzałki pozwalają biec w dowolnym kierunku. Dotyk i kliknięcie prowadzą do celu. Kamera podąża za psem. Cztery przypisania akcji zapisują się w przeglądarce. Poziomy skracają akcje.
+- W meczu bierze udział od 2 do 10 psów. Można grać przeciw 1–9 botom lub w równych drużynach. Obsługiwane są dwie drużyny po 2–5 psów, trzy po 2 lub 3 psy oraz cztery lub pięć po 2 psy. Boty uzupełniają wolne miejsca dopiero przy starcie. Jeden człowiek może grać z nimi także w pokoju online.
+- Sojusznicy dzielą dostęp do terenu i furtek. Gospodarz wybiera skład. Gracze zmieniają drużynę przed startem. Wygrywa ostatni zespół na spacerze lub zespół z największą sumą pozostałej cierpliwości po 12 minutach.
+- Publiczny link pokoju zachowuje limit i stan meczu. Po wyjściu gospodarza zastępuje go obecny człowiek z najdłuższym stażem. Wyjście wszystkich ludzi usypia pokój. Pierwszy wracający wybiera wznowienie lub nową grę. Do odzyskania własnego psa trzeba zachować klucz przeglądarki.
+
+[Instrukcja gry](README.md) · [Parametry i próby balansu](docs/balans.md) · [Weryfikacja](docs/odbior.md)
+
 ## 1. Zadanie dla Codex
 
 Zbuduj grywalną grę przeglądarkową 3D po polsku. Dwie osoby otwierają link na swoich telefonach, wybierają psy i grają przeciw sobie. Jedna osoba może od razu zagrać z botem. Każdy mecz zaczyna się od zera. Wygrywa gracz, którego właściciel dłużej wytrzyma zamieszanie na osiedlu.

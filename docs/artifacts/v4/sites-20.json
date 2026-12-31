@@ -1,0 +1,38 @@
+[
+  {
+    "users": 10,
+    "pranks": 10,
+    "marks": 20,
+    "sprinklers": 10,
+    "eleventh": "rejected",
+    "commands": 124,
+    "skewMs": 50,
+    "realtimeSeconds": 34,
+    "full": 69,
+    "deltas": 1509,
+    "requestedIntervalMs": 100,
+    "meanHz": 4.95,
+    "slowestHz": 4.56,
+    "p50Ms": 165,
+    "p95Ms": 423,
+    "concurrentCommandP95Ms": 333
+  },
+  {
+    "users": 10,
+    "pranks": 10,
+    "marks": 20,
+    "sprinklers": 10,
+    "eleventh": "rejected",
+    "commands": 132,
+    "skewMs": 0,
+    "realtimeSeconds": 34,
+    "full": 66,
+    "deltas": 1565,
+    "requestedIntervalMs": 100,
+    "meanHz": 5.12,
+    "slowestHz": 4.74,
+    "p50Ms": 164,
+    "p95Ms": 403,
+    "concurrentCommandP95Ms": 289
+  }
+]

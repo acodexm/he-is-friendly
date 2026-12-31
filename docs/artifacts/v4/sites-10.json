@@ -1,0 +1,18 @@
+{
+  "users": 10,
+  "pranks": 10,
+  "marks": 20,
+  "sprinklers": 10,
+  "eleventh": "rejected",
+  "commands": 143,
+  "skewMs": 150,
+  "realtimeSeconds": 34,
+  "full": 105,
+  "deltas": 2404,
+  "requestedIntervalMs": 100,
+  "meanHz": 8.04,
+  "slowestHz": 7.59,
+  "p50Ms": 96,
+  "p95Ms": 214,
+  "concurrentCommandP95Ms": 229
+}

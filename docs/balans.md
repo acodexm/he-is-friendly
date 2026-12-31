@@ -1,69 +1,65 @@
-# Balans pojedynku z botem
+# Balans spaceru i drużyn
 
-W wersji 0.1.2 mediana długości **480 meczów wyniosła 9 min 11,7 s**. W 365 meczach (76,0%) czas mieścił się w zakładanych 8–12 minutach. W 115 grach jeden z właścicieli stracił cierpliwość wcześniej. Najkrótsza rozgrywka trwała 4 min 3,7 s.
+Wersja 0.2.0, 31 grudnia 2026. [Aktualne parametry](../packages/sim/src/config.ts) · [Skrypt](../scripts/balance.ts) · [Dane 1080 symulacji](artifacts/v4/balans.json) · [Archiwum 0.1](balans-v3.md)
 
-To wynik przyspieszonej symulacji pojedynków dwóch botów w Node.js 24.21.0. Nie mierzy opóźnień sieci, płynności obrazu, trudności dla początkujących ani balansu pokoi wieloosobowych.
+## Co zmieniło się po grze z botem
 
-## Dwie serie na tych samych zasadach
+W pierwszej wersji gracz musiał jednocześnie bronić się przed kolejnymi psami i finansować własną grupę. Teraz każdy uczestnik prowadzi jedno zwierzę. Zniknęła rekrutacja, wypłaty za kolejne zakupy oraz automatyczne ataki na psa, który przeszedł w pobliżu. Również w meczu z dziewięcioma botami na mapie jest najwyżej dziesięć psów.
 
-| Ziarna | Mecze | Mediana | Remisy | Dogrywka od 10:00 | Do 12:00 | Wygrane labradora | Wygrane chihuahua | Wygrane husky |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1–120 | 240 | 9:03,7 | 3 | 92 | 18 | 86 | 75 | 76 |
-| 121–240 | 240 | 9:32,1 | 2 | 102 | 24 | 82 | 80 | 76 |
-| **Razem** | **480** | **9:11,7** | **5** | **194** | **42** | **168** | **155** | **152** |
+- **Czas na naukę.** Park otwiera się po odliczaniu. Przez pierwsze 75 sekund bot nie próbuje wejść do cudzego ogrodu. Nie goni ani nie gryzie gracza. Najpierw chodzi po parku, oznacza miejsca i pije. Bot sam korzysta ze zwykłych poleceń, zasięgów i limitów.
+- **Przerwa na działanie.** Po osobistym psikusie bot odpoczywa od najazdów przez co najmniej 54 sekundy. Każdy ogród po psikusie otrzymuje 28 sekund ochrony przed wszystkimi. To dwie niezależne reguły. Kolejny bot może przyjść wcześniej niż poprzedni.
+- **Przejście przez furtkę.** Wystarczy jeden znak drużyny w parku. Po przejęciu latarni nie trzeba ponownie udowadniać kontroli nad parkiem w drodze do celu. Daje to czas na dokończenie wizyty, nawet jeśli deszcz zmyje znak na drzewie. Obrona może odzyskać swoją latarnię bez znaku w parku.
+- **Współpraca.** Bot zostawia przez 14 sekund świeżo zdobytą latarnię w spokoju. Po tym czasie może pomóc sojusznikowi odzyskać wejście. Sam wykorzystuje wyłącznie furtkę, którą otworzył osobiście. Gracz może użyć również furtki otwartej przez sprzymierzeńca. Trafienia i zdolności bojowe pomijają kolegów. Zwykła kupa działa na wszystkich.
+- **Łatwiejsza obrona.** Jedno dotknięcie innego psa zleca jedno ugryzienie. Ugryzienie w trakcie wykonywania psikusa przerywa go. Zraszacz i kapeć mogą odebrać zdrowie, ale samo trafienie z budowli nie zatrzymuje akcji. Powrót do budy trwa początkowo 1,5 s.
+- **Rozwój.** Za oznaczenie przypada 35 XP, z 30-sekundową przerwą dla tej samej osoby i obiektu. Psikus daje 55 XP. Każdy awans skraca czas oznaczania, picia, powrotu i psikusów o 3,5 punktu procentowego, maksymalnie o 35%. Dwa łyki i Szybkie łapy zastąpiły premie do rekrutacji. Wybór premii wstrzymuje grę lokalną.
+- **Waluta.** Każdy zaczyna z 200 smaczkami. Co 10 sekund dostaje bazowo 15, po 2 za drzewo, 3 za latarnię, 5 za hydrant i 10 za pomnik. Dochód z konkretnego znaku otrzymuje pies, do którego znak należy. Drużyna wspólnie korzysta z terenu i może stawiać przy nim obrony. Dla przykładu po kupieniu zraszacza za 80 i utrzymaniu własnej latarni oraz jednego drzewa pierwsza wypłata daje saldo 140.
+- **Swoboda budowania.** Na trawie w ogrodzie i w promieniu 2,45 pola od znaku drużyny można postawić maksymalnie trzy obrony na gracza. Minimalny odstęp budowli to 1,22. Utrata ostatniego pobliskiego znaku wyłącza obronę w parku. Kupę można zostawić bez wydawania waluty co 14 s. Na jednego psa przypadają najwyżej trzy, każda działa przez minutę lub do wdepnięcia. Spowolnienie wynosi 50% przez 3 s.
 
-Remisy stanowiły 1,0% wyników. Do dogrywki doszło w 40,4% gier, w tym 42 mecze (8,75% wszystkich) trwały do końca dwunastej minuty. Strona 0 wygrała 229 razy, strona 1 wygrała 246 razy. Każda rasa zagrała 320 razy. Labrador wygrał 52,5% swoich spotkań, chihuahua 48,4%, a husky 47,5%.
-
-| Para | Wygrane pierwszej rasy | Wygrane drugiej rasy | Remisy |
+| Psikus | Na początku | Cierpliwość do 10:00 | Cierpliwość od 10:00 |
 | --- | ---: | ---: | ---: |
-| Labrador i chihuahua | 85 | 72 | 3 |
-| Chihuahua i husky | 83 | 75 | 2 |
-| Husky i labrador | 77 | 83 | 0 |
+| Wykop dół przy wejściu | 0,9 s | −6 | −12 |
+| Porwij kiełbaskę z grilla | 1,55 s | −10 | −20 |
+| Obszczekaj sąsiada przy fotelu | 2,5 s | −14 | −28 |
 
-Każde ziarno daje dwa mecze. Drugi zachowuje wylosowane wydarzenia i startowy zestaw cech. Gracze zamieniają się stronami wraz z rasą i wybraną cechą. Pary ras zmieniają się cyklicznie. Kolejność zdobywania poziomów może zmienić przydział kolejnych ofert. W 113 z 240 par obie gry wygrała ta sama rasa. Wyniki w obrębie pary są powiązane.
+Silniejszy psikus wymaga dłuższego pobytu w ogrodzie i daje rywalowi więcej czasu na odbicie furtki. Jedna wizyta daje najwyżej jeden trafiony żart. Wygrana drużyny przysługuje też jej graczom, którzy odpadli wcześniej. Przy remisie najlepszej sumy po 12 minutach mecz kończy się remisem.
 
-## Zmiany w konfiguracji
-
-Źródłem liczb jest [BALANCE](../packages/sim/src/config.ts). Aby porównać zmiany, dla każdego zestawu powtórzono 480 gier na identycznych ziarnach i końcowej taktyce. W osobnych procesach testowych zmieniała się tylko siła ataku podstawowego trzech ras. Historyczne wiersze pokazują zatem efekt samych wartości ataku w obecnej symulacji.
-
-| Wariant | Atak labradora / chihuahua / husky | Wygrane w tej samej kolejności | Remisy | Mediana |
-| --- | --- | --- | ---: | ---: |
-| 0.1.0, liczby wyjściowe | 20 / 28 / 22 | 58 / 270 / 149 | 3 | 9:01,7 |
-| 0.1.1 | 24 / 24 / 22 | 124 / 214 / 136 | 6 | 9:32,4 |
-| 0.1.2 | 25 / 22 / 23 | 168 / 155 / 152 | 5 | 9:11,7 |
-
-W pierwszej korekcie zwiększono atak labradora i obniżono atak chihuahua. Szybszy pies z doskokiem, premią przeciw większym przeciwnikom i przyspieszeniem ataków wygrywał 84,4% pojedynków. Po tej korekcie wciąż wygrywał 66,9%. Dlatego w 0.1.2 chihuahua oddaje dwa kolejne punkty ataku, a pozostałe rasy dostają po jednym. Różnica pomiędzy najwyższym a najniższym odsetkiem zwycięstw spadła do 5 punktów procentowych. Dalsze dostrajanie wymaga obserwacji graczy, w tym pojedynków tej samej rasy.
-
-## Sprawdzenie zastoju i skrajnych strategii
-
-- Każda gra zakończyła się w limicie i w każdej co najmniej raz przedarł się pies wysłany przez gracza. Mediana to 10 udanych wtargnięć na gracza. Wszyscy osiągnęli limit dochodu z rekrutacji, z medianą czasu 3:02.
-- Najdłuższa obecność jednego psa między pierwszą i ostatnią obserwacją wyniosła 27,55 s. Na ziarnie 195 buldog przez 3 s gonił wiewiórkę, a przez 3 s był unieruchomiony. Po obu efektach wracał na trasę.
-- Badanie ujawniło przypadek zatrzymania pościgu tuż za granicą zasięgu ataku. Ruch i atak korzystają teraz z tej samej tolerancji. Poprawiono też decyzję rannego bota po przejęciu całego parku. Może wrócić po zdrowie zamiast czekać przy bramie.
-- Po poprawkach najdłuższy postój żywego bohatera w promieniu 0,2 pola trwał 21,2 s. Na ziarnie 216 labrador pilnował bramy, miał komplet dziewięciu oznaczeń i w tym czasie wysyłał rekrutów. Gdy stracił punkt, ruszył go odzyskać.
-- Najdłuższa przerwa między udanymi wtargnięciami graczy trwała 322,75 s w odwróconym pojedynku na ziarnie 182. Obie strony w tym czasie wciąż odpierały fale. To sygnał do obserwacji tempa gry przy skutecznej obronie.
-
-Bot raz na sekundę ocenia zagrożenie bramy, stan zdrowia i zasoby. Korzysta ze zwykłych komend. Na otwarciu inwestuje w zraszacz i tanich rekrutów. Później wysyła buldogi przed szybszymi psami. Przy silnej obronie lub w drugiej połowie meczu oszczędza na podwójną eskortę husky, aby drużyna mogła minąć dwa zraszacze. Tę zmianę wprowadzono, bo pojedyncze, nieskoordynowane ataki często nie docierały do celu, a stałe podwójne eskorty kończyły wiele gier przed ósmą minutą.
-
-Dodatkowa próba z ziaren 1–6 zastępuje jednego z botów prostą strategią i powtarza grę po zamianie stron. W każdej próbie obie strony mają tę samą rasę i cechę. Te 36 gier liczy się osobno.
-
-| Strategia testowa | Wygrane strategii | Remisy | Mediana |
-| --- | ---: | ---: | ---: |
-| Bezczynny gracz | 0/12 | 0 | 2:27,0 |
-| Wysyłanie samych szczeniaków co sekundę, jeśli starczy smaczków | 0/12 | 0 | 2:32,1 |
-| Budowa i ulepszanie trzech zraszaczy, babci i kota bez rekrutacji | 0/12 | 0 | 4:06,3 |
-
-W każdym z tych scenariuszy bohater testowy zostaje przy budzie. Wynik pokazuje słabość konkretnych pasywnych planów. Aktywne sterowanie bohaterem lub inne ustawienie obrony mogą go zmienić.
-
-## Odtworzenie pomiarów
-
-Po instalacji zależności w katalogu głównym uruchom wybrane polecenie.
+## Metoda
 
 ```sh
-pnpm test:balance
-pnpm test:balance 120
-pnpm test:balance 120 --from=121
-pnpm test:balance 240 --probes
-pnpm --silent test:balance 240 --probes --json > balans.json
+pnpm test:balance 30 --probes --teams
 ```
 
-Pierwszy wariant uruchamia szybką kontrolę na 30 ziarnach i 60 meczach. Ostatni zapisuje podsumowanie i wyniki poszczególnych gier. Dwa pełne uruchomienia wersji 0.1.2 dały identyczne pliki JSON. W [skrypcie](../scripts/balance.ts) czas płynie przez zwykły krok symulacji 20 razy na sekundę, bez czekania na upływ czasu rzeczywistego. Stoper zaczyna się po odliczaniu i obejmuje przygotowanie. Skrypt nie uruchamia przeglądarki ani usługi pokoi.
+Skrypt wykonuje kroki tej samej symulacji 20 Hz bez oczekiwania na czas rzeczywisty. Używa ziaren 1–30 i sprawdza skutki poleceń. Podawana mediana to środkowa obserwacja po sortowaniu, a dla parzystej liczby obserwacji górna z dwóch środkowych. Taka próba pokazuje zachowanie programu. Nie zastępuje testu trudności z ludźmi.
+
+### Pojedynek
+
+W czterech seriach po 90 meczów przetestowano po 30 ziaren dla każdej rasy. W scenariuszach aktywnych skrypt decyduje co 4 sekundy. Nie stawia obron, nie wybiera premii, nie używa zdolności, nie gryzie i nie wraca na ratunek do domu.
+
+| Sterowanie pierwszym psem | Zwycięstwa | Mediana czasu | Mediana psikusów gracza |
+| --- | ---: | ---: | ---: |
+| Bezczynny | 0/90 | 604,9 s | 0 |
+| Znak, latarnia i trzy różne psikusy na zmianę | 90/90 | 387 s | 11 |
+| Znak, latarnia i samo obszczekiwanie | 90/90 | 295,8 s | 8 |
+| Zwykły bot | 48/90 | 601,65 s | 9 |
+
+W 90 próbach bezczynny pies nie dostał żadnego trafienia w HP. Pierwszy psikus przeciw właścicielowi nastąpił między 85,55 a 97,35 sekundy. Wytrzymał on co najmniej 586,55 s. Skuteczna gra ofensywna potrafi skończyć pojedynek przed upływem ośmiu minut. W starciu ze spokojnym botem obszczekiwanie pozostaje najszybszą badaną strategią.
+
+### Pary z zamianą stron
+
+Dla każdego z 30 ziaren rozegrano trzy pary ras w obu ustawieniach. Rasa i cecha zmieniały stronę razem. W 180 grach botów mediana wyniosła 603,1 s. W 112 grach (62,2%) zaczęło działać podwojenie żartów. Nie było remisów, gier dochodzących do limitu czasu ani meczów, w których któryś pies nie zdołał zrobić żadnego psikusa. Wygrane według strony to 88 i 92. Labrador wygrał 71 razy, chihuahua 60, husky 49. Każda rasa wystąpiła 120 razy. Widoczna różnica między rasami wymaga oceny z udziałem ludzi.
+
+### Gra z kilkoma botami
+
+Dwie serie po 7 formatów i 30 ziaren dały 420 meczów. W aktywnej serii skrypt co cztery sekundy korzystał z podpowiedzi żółtego przycisku, zmieniał rywala po psikusie i wybierał dowcipy na zmianę. W drugiej nie wykonywał żadnych działań. W formatach drużynowych liczy się wynik całego zespołu.
+
+| Skład | Wygrane z aktywnym graczem | Wygrane z bezczynnym graczem | Mediana czasu przy aktywnej grze | Mediana psikusów sojuszników przy aktywnej grze |
+| --- | ---: | ---: | ---: | ---: |
+| 2 × 2 | 30/30 | 0/30 | 432,9 s | 5 |
+| 2 × 2 × 2 | 23/30 | 11/30 | 492,75 s | 6 |
+| 3 × 3 | 30/30 | 0/30 | 427,65 s | 9 |
+| 3 × 3 × 3 | 24/30 | 7/30 | 556,35 s | 14 |
+| 4 × 4 | 30/30 | 0/30 | 447,85 s | 15 |
+| 5 × 5 | 30/30 | 0/30 | 501,7 s | 24 |
+| 10 indywidualnie | 8/30 | 1/30 | 623,1 s | 0 |
+
+Ostatnie 120 prób dotyczyło gier samych botów w grupach po 3, 5, 7 i 10. Szczegóły zawiera pole `probes` w [danych źródłowych](artifacts/v4/balans.json). Dla osoby poznającej grę dobrym początkiem jest 3 × 3 z dwiema pomocniczymi postaciami. W wariancie z trzema drużynami lub w grze każdego z każdym presja kilku stron wyraźnie zmienia wynik.

@@ -1,0 +1,777 @@
+{
+  "version": "0.2.0",
+  "seedCount": 30,
+  "firstSeed": 1,
+  "decisionSeconds": 4,
+  "idle": {
+    "matches": 90,
+    "wins": 0,
+    "draws": 0,
+    "losses": 90,
+    "byBreed": {
+      "lab": 0,
+      "chi": 0,
+      "husky": 0
+    },
+    "seconds": {
+      "min": 586.55,
+      "median": 604.9,
+      "max": 661.6
+    },
+    "firstVisitSeconds": {
+      "min": 85.55,
+      "median": 91.15,
+      "max": 97.35
+    },
+    "visitGapSeconds": {
+      "min": 59.3,
+      "median": 60.9,
+      "max": 63.05
+    },
+    "hpHits": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "patience": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    },
+    "pranks": {
+      "min": 0,
+      "median": 0,
+      "max": 0
+    }
+  },
+  "mixed": {
+    "matches": 90,
+    "wins": 90,
+    "draws": 0,
+    "losses": 0,
+    "byBreed": {
+      "lab": 30,
+      "chi": 30,
+      "husky": 30
+    },
+    "seconds": {
+      "min": 378.75,
+      "median": 387,
+      "max": 431.8
+    },
+    "firstVisitSeconds": {
+      "min": 85.55,
+      "median": 90.9,
+      "max": 97.35
+    },
+    "visitGapSeconds": {
+      "min": 60.35,
+      "median": 62.1,
+      "max": 64.2
+    },
+    "hpHits": {
+      "min": 5,
+      "median": 5,
+      "max": 6
+    },
+    "patience": {
+      "min": 32,
+      "median": 42,
+      "max": 50
+    },
+    "pranks": {
+      "min": 11,
+      "median": 11,
+      "max": 12
+    }
+  },
+  "bark": {
+    "matches": 90,
+    "wins": 90,
+    "draws": 0,
+    "losses": 0,
+    "byBreed": {
+      "lab": 30,
+      "chi": 30,
+      "husky": 30
+    },
+    "seconds": {
+      "min": 283.55,
+      "median": 295.8,
+      "max": 304.05
+    },
+    "firstVisitSeconds": {
+      "min": 85.55,
+      "median": 90.9,
+      "max": 97.35
+    },
+    "visitGapSeconds": {
+      "min": 59.55,
+      "median": 62.55,
+      "max": 64.25
+    },
+    "hpHits": {
+      "min": 5,
+      "median": 5,
+      "max": 5
+    },
+    "patience": {
+      "min": 56,
+      "median": 56,
+      "max": 70
+    },
+    "pranks": {
+      "min": 8,
+      "median": 8,
+      "max": 8
+    }
+  },
+  "bots": {
+    "matches": 90,
+    "wins": 48,
+    "draws": 0,
+    "losses": 42,
+    "byBreed": {
+      "lab": 17,
+      "chi": 15,
+      "husky": 16
+    },
+    "seconds": {
+      "min": 584.1,
+      "median": 601.65,
+      "max": 658.55
+    },
+    "firstVisitSeconds": {
+      "min": 85.55,
+      "median": 91.15,
+      "max": 97
+    },
+    "visitGapSeconds": {
+      "min": 59.2,
+      "median": 60.8,
+      "max": 64.15
+    },
+    "hpHits": {
+      "min": 5,
+      "median": 6,
+      "max": 7
+    },
+    "patience": {
+      "min": 0,
+      "median": 2,
+      "max": 22
+    },
+    "pranks": {
+      "min": 8,
+      "median": 9,
+      "max": 10
+    }
+  },
+  "probes": [
+    {
+      "n": 3,
+      "matches": 30,
+      "seconds": {
+        "min": 583.95,
+        "median": 648.5,
+        "max": 708.15
+      },
+      "raids": {
+        "min": 24,
+        "median": 27,
+        "max": 28
+      },
+      "draws": 0
+    },
+    {
+      "n": 5,
+      "matches": 30,
+      "seconds": {
+        "min": 657.45,
+        "median": 702.45,
+        "max": 720
+      },
+      "raids": {
+        "min": 45,
+        "median": 46,
+        "max": 48
+      },
+      "draws": 0
+    },
+    {
+      "n": 7,
+      "matches": 30,
+      "seconds": {
+        "min": 647.65,
+        "median": 708.45,
+        "max": 720
+      },
+      "raids": {
+        "min": 62,
+        "median": 65,
+        "max": 67
+      },
+      "draws": 0
+    },
+    {
+      "n": 10,
+      "matches": 30,
+      "seconds": {
+        "min": 694.5,
+        "median": 720,
+        "max": 720
+      },
+      "raids": {
+        "min": 89,
+        "median": 93,
+        "max": 96
+      },
+      "draws": 3
+    }
+  ],
+  "pairs": {
+    "matches": 180,
+    "seconds": {
+      "min": 584.1,
+      "median": 603.1,
+      "max": 663.55
+    },
+    "extra": 112,
+    "timeLimit": 0,
+    "wins": {
+      "lab": 71,
+      "chi": 60,
+      "husky": 49
+    },
+    "sides": [
+      88,
+      92
+    ],
+    "draws": 0,
+    "noPrank": 0
+  },
+  "teams": {
+    "active": [
+      {
+        "format": "2 × 2",
+        "slots": 4,
+        "matches": 30,
+        "wins": 30,
+        "draws": 0,
+        "seconds": {
+          "min": 369.65,
+          "median": 432.9,
+          "max": 524.2
+        },
+        "firstVisitSeconds": {
+          "min": 80.1,
+          "median": 91.35,
+          "max": 115.35
+        },
+        "visitGapSeconds": {
+          "min": 34.9,
+          "median": 50.9,
+          "max": 61.8
+        },
+        "personalSeconds": {
+          "min": 369.65,
+          "median": 432.9,
+          "max": 524.2
+        },
+        "pranks": {
+          "min": 16,
+          "median": 17,
+          "max": 21
+        },
+        "allyPranks": {
+          "min": 2,
+          "median": 5,
+          "max": 5
+        }
+      },
+      {
+        "format": "2 × 2 × 2",
+        "slots": 6,
+        "matches": 30,
+        "wins": 23,
+        "draws": 0,
+        "seconds": {
+          "min": 412.3,
+          "median": 492.75,
+          "max": 595.15
+        },
+        "firstVisitSeconds": {
+          "min": 83.95,
+          "median": 89.55,
+          "max": 103.4
+        },
+        "visitGapSeconds": {
+          "min": 31.8,
+          "median": 34.45,
+          "max": 39.65
+        },
+        "personalSeconds": {
+          "min": 372.2,
+          "median": 465.6,
+          "max": 566.1
+        },
+        "pranks": {
+          "min": 25,
+          "median": 32,
+          "max": 38
+        },
+        "allyPranks": {
+          "min": 4,
+          "median": 6,
+          "max": 8
+        }
+      },
+      {
+        "format": "3 × 3",
+        "slots": 6,
+        "matches": 30,
+        "wins": 30,
+        "draws": 0,
+        "seconds": {
+          "min": 379.2,
+          "median": 427.65,
+          "max": 503.7
+        },
+        "firstVisitSeconds": {
+          "min": 83.4,
+          "median": 89.15,
+          "max": 94.7
+        },
+        "visitGapSeconds": {
+          "min": 35.65,
+          "median": 53.65,
+          "max": 61.05
+        },
+        "personalSeconds": {
+          "min": 379.2,
+          "median": 427.65,
+          "max": 503.7
+        },
+        "pranks": {
+          "min": 20,
+          "median": 23,
+          "max": 28
+        },
+        "allyPranks": {
+          "min": 4,
+          "median": 9,
+          "max": 12
+        }
+      },
+      {
+        "format": "3 × 3 × 3",
+        "slots": 9,
+        "matches": 30,
+        "wins": 24,
+        "draws": 0,
+        "seconds": {
+          "min": 491.35,
+          "median": 556.35,
+          "max": 626.85
+        },
+        "firstVisitSeconds": {
+          "min": 81.7,
+          "median": 88.6,
+          "max": 100.8
+        },
+        "visitGapSeconds": {
+          "min": 31.8,
+          "median": 34.15,
+          "max": 47.45
+        },
+        "personalSeconds": {
+          "min": 413.5,
+          "median": 527.7,
+          "max": 600.15
+        },
+        "pranks": {
+          "min": 31,
+          "median": 36,
+          "max": 43
+        },
+        "allyPranks": {
+          "min": 11,
+          "median": 14,
+          "max": 17
+        }
+      },
+      {
+        "format": "4 × 4",
+        "slots": 8,
+        "matches": 30,
+        "wins": 30,
+        "draws": 0,
+        "seconds": {
+          "min": 389.6,
+          "median": 447.85,
+          "max": 516
+        },
+        "firstVisitSeconds": {
+          "min": 82.9,
+          "median": 90.5,
+          "max": 107.55
+        },
+        "visitGapSeconds": {
+          "min": 38.05,
+          "median": 52.45,
+          "max": 60.1
+        },
+        "personalSeconds": {
+          "min": 389.6,
+          "median": 447.85,
+          "max": 516
+        },
+        "pranks": {
+          "min": 24,
+          "median": 27,
+          "max": 31
+        },
+        "allyPranks": {
+          "min": 9,
+          "median": 15,
+          "max": 17
+        }
+      },
+      {
+        "format": "5 × 5",
+        "slots": 10,
+        "matches": 30,
+        "wins": 30,
+        "draws": 0,
+        "seconds": {
+          "min": 411.75,
+          "median": 501.7,
+          "max": 583.45
+        },
+        "firstVisitSeconds": {
+          "min": 85.15,
+          "median": 90.5,
+          "max": 102.1
+        },
+        "visitGapSeconds": {
+          "min": 36.75,
+          "median": 51.3,
+          "max": 62.2
+        },
+        "personalSeconds": {
+          "min": 411.75,
+          "median": 501.7,
+          "max": 583.45
+        },
+        "pranks": {
+          "min": 25,
+          "median": 29,
+          "max": 33
+        },
+        "allyPranks": {
+          "min": 18,
+          "median": 24,
+          "max": 27
+        }
+      },
+      {
+        "format": "Każdy na każdego",
+        "slots": 10,
+        "matches": 30,
+        "wins": 8,
+        "draws": 0,
+        "seconds": {
+          "min": 542.75,
+          "median": 623.1,
+          "max": 673
+        },
+        "firstVisitSeconds": {
+          "min": 83.35,
+          "median": 88.95,
+          "max": 99.75
+        },
+        "visitGapSeconds": {
+          "min": 31.45,
+          "median": 34.95,
+          "max": 46.95
+        },
+        "personalSeconds": {
+          "min": 452.25,
+          "median": 553.5,
+          "max": 637.65
+        },
+        "pranks": {
+          "min": 27,
+          "median": 38,
+          "max": 46
+        },
+        "allyPranks": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        }
+      }
+    ],
+    "idle": [
+      {
+        "format": "2 × 2",
+        "slots": 4,
+        "matches": 30,
+        "wins": 0,
+        "draws": 0,
+        "seconds": {
+          "min": 582.9,
+          "median": 644.55,
+          "max": 660.55
+        },
+        "firstVisitSeconds": {
+          "min": 84,
+          "median": 89.9,
+          "max": 96.75
+        },
+        "visitGapSeconds": {
+          "min": 34.3,
+          "median": 53.75,
+          "max": 60.4
+        },
+        "personalSeconds": {
+          "min": 578,
+          "median": 602.55,
+          "max": 654.2
+        },
+        "pranks": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "allyPranks": {
+          "min": 8,
+          "median": 9,
+          "max": 10
+        }
+      },
+      {
+        "format": "2 × 2 × 2",
+        "slots": 6,
+        "matches": 30,
+        "wins": 11,
+        "draws": 1,
+        "seconds": {
+          "min": 650.25,
+          "median": 720,
+          "max": 720
+        },
+        "firstVisitSeconds": {
+          "min": 83.95,
+          "median": 92.05,
+          "max": 156.1
+        },
+        "visitGapSeconds": {
+          "min": 37.3,
+          "median": 52,
+          "max": 59.9
+        },
+        "personalSeconds": {
+          "min": 600.25,
+          "median": 698.7,
+          "max": 720
+        },
+        "pranks": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "allyPranks": {
+          "min": 10,
+          "median": 11,
+          "max": 11
+        }
+      },
+      {
+        "format": "3 × 3",
+        "slots": 6,
+        "matches": 30,
+        "wins": 0,
+        "draws": 0,
+        "seconds": {
+          "min": 624.4,
+          "median": 644.65,
+          "max": 661.55
+        },
+        "firstVisitSeconds": {
+          "min": 83.6,
+          "median": 89.15,
+          "max": 95.3
+        },
+        "visitGapSeconds": {
+          "min": 40.3,
+          "median": 51.55,
+          "max": 58.9
+        },
+        "personalSeconds": {
+          "min": 566.75,
+          "median": 638.85,
+          "max": 659.6
+        },
+        "pranks": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "allyPranks": {
+          "min": 18,
+          "median": 19,
+          "max": 20
+        }
+      },
+      {
+        "format": "3 × 3 × 3",
+        "slots": 9,
+        "matches": 30,
+        "wins": 7,
+        "draws": 2,
+        "seconds": {
+          "min": 679,
+          "median": 720,
+          "max": 720
+        },
+        "firstVisitSeconds": {
+          "min": 81.7,
+          "median": 90,
+          "max": 149.55
+        },
+        "visitGapSeconds": {
+          "min": 40.55,
+          "median": 50.45,
+          "max": 56.65
+        },
+        "personalSeconds": {
+          "min": 575.65,
+          "median": 690.35,
+          "max": 720
+        },
+        "pranks": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "allyPranks": {
+          "min": 17,
+          "median": 21,
+          "max": 22
+        }
+      },
+      {
+        "format": "4 × 4",
+        "slots": 8,
+        "matches": 30,
+        "wins": 0,
+        "draws": 0,
+        "seconds": {
+          "min": 636.6,
+          "median": 645.4,
+          "max": 717.75
+        },
+        "firstVisitSeconds": {
+          "min": 82.9,
+          "median": 89.95,
+          "max": 96.1
+        },
+        "visitGapSeconds": {
+          "min": 35.3,
+          "median": 51.45,
+          "max": 59.7
+        },
+        "personalSeconds": {
+          "min": 562.2,
+          "median": 580,
+          "max": 594.25
+        },
+        "pranks": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "allyPranks": {
+          "min": 26,
+          "median": 28,
+          "max": 30
+        }
+      },
+      {
+        "format": "5 × 5",
+        "slots": 10,
+        "matches": 30,
+        "wins": 0,
+        "draws": 0,
+        "seconds": {
+          "min": 630.15,
+          "median": 644.35,
+          "max": 696.75
+        },
+        "firstVisitSeconds": {
+          "min": 84.35,
+          "median": 88.3,
+          "max": 95.75
+        },
+        "visitGapSeconds": {
+          "min": 39.9,
+          "median": 49.9,
+          "max": 56.85
+        },
+        "personalSeconds": {
+          "min": 571.9,
+          "median": 633.7,
+          "max": 653.95
+        },
+        "pranks": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "allyPranks": {
+          "min": 34,
+          "median": 37,
+          "max": 40
+        }
+      },
+      {
+        "format": "Każdy na każdego",
+        "slots": 10,
+        "matches": 30,
+        "wins": 1,
+        "draws": 1,
+        "seconds": {
+          "min": 710.8,
+          "median": 720,
+          "max": 720
+        },
+        "firstVisitSeconds": {
+          "min": 83.35,
+          "median": 88.95,
+          "max": 96.1
+        },
+        "visitGapSeconds": {
+          "min": 39.6,
+          "median": 50.6,
+          "max": 56.45
+        },
+        "personalSeconds": {
+          "min": 513.75,
+          "median": 642.1,
+          "max": 720
+        },
+        "pranks": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        },
+        "allyPranks": {
+          "min": 0,
+          "median": 0,
+          "max": 0
+        }
+      }
+    ]
+  }
+}

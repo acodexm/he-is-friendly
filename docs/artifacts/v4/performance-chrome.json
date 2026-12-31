@@ -1,0 +1,33 @@
+{
+  "hardware": {
+    "cpu": "Apple M4",
+    "logicalCores": 10,
+    "memoryGB": 24,
+    "arch": "arm64",
+    "os": "darwin 27.0.0"
+  },
+  "engine": "chrome",
+  "version": "159.0.8154.113",
+  "seconds": 60,
+  "view": [
+    390,
+    844
+  ],
+  "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+  "dprStart": 1.8,
+  "dprEnd": 1.8,
+  "minActive": 10,
+  "maxTraps": 10,
+  "minTowers": 30,
+  "steps": 1248,
+  "frames": 3593,
+  "meanFps": 59.89,
+  "meanMs": 16.7,
+  "p50Ms": 16.7,
+  "p95Ms": 17.9,
+  "p99Ms": 18.4,
+  "maxMs": 145.9,
+  "over33ms": 1,
+  "avgTriangles": 442097,
+  "avgCalls": 288
+}

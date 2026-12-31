@@ -1,0 +1,19 @@
+{
+  "rooms": 100,
+  "users": 100,
+  "formation": "3x3x3",
+  "bots": 800,
+  "duration": 150,
+  "inputsHz": 5,
+  "framesHz": 10,
+  "worstGroupP95Ms": 105,
+  "worstGroupP99Ms": 114,
+  "ack95ms": 98,
+  "commands": 74500,
+  "acks": 74476,
+  "rejected": 0,
+  "drops": 0,
+  "serverCpuPercent": 12,
+  "eventLoopP99Ms": 15,
+  "rssMB": 212
+}
