@@ -1,5 +1,7 @@
+import { diskArchive } from './archive'
 import { makeServer } from './server'
 const { http, server } = await makeServer({
+  archive: diskArchive(process.env.ROOM_DB_PATH || '.data/rooms.sqlite'),
   origins: process.env.ALLOWED_ORIGINS,
   dev: process.env.NODE_ENV !== 'production',
   trustProxy: process.env.TRUST_PROXY === '1',

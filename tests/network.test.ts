@@ -2,18 +2,32 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
+import { matchMaker } from '@colyseus/core'
+import { expire, GRACE } from '../apps/server/src/edge-room'
+import type { ParkRoom } from '../apps/server/src/room'
 import { Client, type Room } from '@colyseus/sdk'
-import { frameSchema, roomCode, VERSION, type Frame, type Command } from '@friendly/protocol'
+import { replay } from '@friendly/sim'
+import {
+  deltaSchema,
+  frameSchema,
+  roomCode,
+  VERSION,
+  type Frame,
+  type Command,
+} from '@friendly/protocol'
 import { makeServer, limiter, originPolicy } from '../apps/server/src/server'
 
 function track(room: Room) {
   let latest: Frame | undefined
+  room.onMessage('delta', (raw) => {
+    if (!latest || !replay(latest, deltaSchema.parse(raw))) room.send('sync')
+  })
   room.onMessage('frame', (raw) => {
     latest = frameSchema.parse(raw)
   })
   return async (check: (f: Frame) => boolean) => {
     for (let i = 0; i < 600; i++) {
-      if (latest && check(latest)) return latest
+      if (latest && check(latest)) return structuredClone(latest)
       await delay(10)
     }
     throw Error('Brak klatki: ' + latest?.match.phase + ' ' + latest?.match.tick)
@@ -80,6 +94,10 @@ test('Dwie sesje, odliczanie, ruch i powrót po zerwanym połączeniu', async (t
   assert.deepEqual(f.match.players[1].hero.pos, { x: 1, y: -8 })
   assert.ok(f.match.tick - moved.match.tick >= 190)
   await back.leave()
+  await wait1((f) => !f.connected[1])
+  const serverRoom = matchMaker.getLocalRoomById(host.roomId) as ParkRoom
+  expire(serverRoom.data, Date.now() + GRACE + 1, false)
+  serverRoom.publish()
   const won = await wait1((f) => f.match.phase === 'result')
   assert.deepEqual(won.match.result, { reason: 'forfeit', winner: 0 })
   await host.leave()

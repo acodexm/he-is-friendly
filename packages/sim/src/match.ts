@@ -1,7 +1,7 @@
 import {
   BREEDS,
   EVENTS,
-  SIDES,
+  MAX_PLAYERS,
   TRAITS,
   VERSION,
   type Breed,
@@ -16,16 +16,16 @@ import {
   type Effect,
 } from '@friendly/protocol'
 import { B, ticks } from './config'
-import { bed, places } from './map'
+import { angle, bed, places, active } from './map'
 import { next, shuffled } from './random'
 
-export function newHero(id: Side, breed: Breed, trait: Trait): Hero {
+export function newHero(id: Side, breed: Breed, trait: Trait, n = 2): Hero {
   const hp = Math.round(B.heroes[breed].hp * (trait === 'aggressive' ? 1 - B.traits.hpPenalty : 1))
   return {
     id,
     breed,
     trait,
-    pos: bed(id),
+    pos: bed(id, n),
     hp,
     maxHp: hp,
     energy: B.start.energy,
@@ -46,17 +46,26 @@ export function newHero(id: Side, breed: Breed, trait: Trait): Hero {
     readyAt: { q: 0, w: 0, r: 0 },
     hit: -100,
     attacked: -100,
-    facing: id === 0 ? Math.PI : 0,
+    facing: Math.PI + angle(id, n),
   }
 }
-function newPlayer(s: Side, name: string, bot: boolean, trait: Trait, breed: Breed): Player {
+export function newPlayer(
+  s: Side,
+  name: string,
+  bot: boolean,
+  trait: Trait,
+  breed: Breed,
+  n: number,
+): Player {
   return {
     name,
     bot,
     ready: bot,
     seq: 0,
     rematch: false,
-    hero: newHero(s, breed, trait),
+    hero: newHero(s, breed, trait, n),
+    left: false,
+    outAt: null,
     patience: B.start.patience,
     coins: B.start.coins,
     earned: 0,
@@ -77,21 +86,25 @@ function newPlayer(s: Side, name: string, bot: boolean, trait: Trait, breed: Bre
 }
 export function createMatch(
   seed: number,
-  names: [string, string] = ['Azor', 'Burek'],
-  bots: [boolean, boolean] = [false, false],
+  names: string[] = ['Azor', 'Burek'],
+  bots: boolean[] = [],
   round = 1,
+  capacity = Math.max(2, names.length),
 ): Match {
+  if (names.length < 1 || names.length > capacity || capacity > MAX_PLAYERS || capacity < 2)
+    throw new RangeError('Liczba graczy poza zakresem')
   const rng = { random: seed >>> 0 }
   const traits = shuffled(rng, TRAITS).slice(0, 3)
   const player = (s: Side) =>
     newPlayer(
       s,
       names[s],
-      bots[s],
+      !!bots[s],
       bots[s] ? shuffled(rng, traits)[0] : traits[0],
       bots[s] ? shuffled(rng, BREEDS)[0] : 'lab',
+      names.length,
     )
-  const players: [Player, Player] = [player(0), player(1)]
+  const players = names.map((_, s) => player(s))
   const events: ParkEvent[] = []
   while (events.length * B.events.each + B.events.each < B.extra) {
     const cycle = shuffled(rng, EVENTS)
@@ -104,14 +117,16 @@ export function createMatch(
     random: rng.random,
     round,
     tick: -ticks(B.countdown),
-    phase: bots.every(Boolean) ? 'countdown' : 'select',
+    phase: players.length >= 2 && players.every((p) => p.bot) ? 'countdown' : 'select',
+    capacity,
+    host: 0,
     players,
     traits,
-    places: places(),
+    places: places(names.length),
     dogs: [],
     towers: [],
     effects: [],
-    nextId: 10,
+    nextId: MAX_PLAYERS + 1,
     nextEffect: 1,
     events,
     park: null,
@@ -121,21 +136,24 @@ export function createMatch(
 }
 export function rematch(m: Match) {
   const seed = (Math.floor(next(m) * 4294967296) || 1) >>> 0
-  const [a, b] = m.players
+  const staying = m.players.filter((p) => !p.left)
   const nextGame = createMatch(
     seed === m.seed ? (seed + 1) >>> 0 : seed,
-    [a.name, b.name],
-    [a.bot, b.bot],
+    staying.map((p) => p.name),
+    staying.map((p) => p.bot),
     m.round + 1,
+    m.capacity,
   )
   Object.assign(m, nextGame)
 }
 export function finish(m: Match, reason: Outcome['reason'], winner?: Side) {
   if (m.result) return
-  const diff = m.players[0].patience - m.players[1].patience
-  m.result = { reason, winner: winner ?? (diff > 0 ? 0 : diff < 0 ? 1 : null) }
+  const left = active(m)
+  const best = Math.max(...left.map((s) => m.players[s].patience))
+  const leaders = left.filter((s) => m.players[s].patience === best)
+  m.result = { reason, winner: winner ?? (leaders.length === 1 ? leaders[0] : null) }
   m.phase = 'result'
-  for (const s of SIDES) m.players[s].rematch = m.players[s].bot
+  for (const p of m.players) p.rematch = p.bot
 }
 export function fx(
   m: Match,
@@ -154,4 +172,43 @@ export function fx(
     side,
     value,
   })
+}
+
+export function resizeLobby(m: Match) {
+  if (m.phase !== 'select') return
+  m.places = places(m.players.length)
+  for (const [s, p] of m.players.entries())
+    p.hero = newHero(s, p.hero.breed, p.hero.trait, m.players.length)
+}
+export function admit(m: Match, name: string) {
+  if (m.phase !== 'select' || m.players.length >= m.capacity) return false
+  m.players.push(newPlayer(m.players.length, name, false, m.traits[0], 'lab', m.players.length + 1))
+  resizeLobby(m)
+  return true
+}
+export function eliminate(m: Match, s: Side) {
+  const p = m.players[s]
+  if (p.outAt !== null) return
+  p.outAt = m.tick
+  p.hero.intent = { type: 'idle' }
+  p.hero.focus = 0
+  p.hero.path = []
+  m.dogs = m.dogs.filter((d) => d.defender !== s && d.sender !== s)
+  for (const place of m.places) if (place.owner === s) place.owner = null
+}
+export function withdraw(m: Match, s: Side) {
+  if (m.phase === 'select') {
+    m.players.splice(s, 1)
+    resizeLobby(m)
+    return
+  }
+  const p = m.players[s]
+  p.left = true
+  if (m.phase === 'result') {
+    const staying = m.players.filter((p) => !p.left)
+    if (staying.length > 1 && staying.every((p) => p.rematch)) rematch(m)
+    return
+  }
+  eliminate(m, s)
+  if (active(m).length <= 1) finish(m, 'forfeit')
 }

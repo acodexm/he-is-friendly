@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import express from 'express'
 import { Server, matchMaker } from '@colyseus/core'
 import { WebSocketTransport } from '@colyseus/ws-transport'
+import { memoryArchive } from './archive'
 import { ParkRoom } from './room'
 
 export function originPolicy(origins: string, dev: boolean) {
@@ -40,12 +41,15 @@ export async function makeServer({
   origins = '',
   dev = false,
   room = ParkRoom,
+  archive = memoryArchive(),
   trustProxy = false,
+  createsPerMinute = 12,
+  requestsPerMinute = 100,
 } = {}) {
   const http = createServer()
   const allowed = originPolicy(origins, dev)
-  const createAllowed = limiter(12, 60_000),
-    requestAllowed = limiter(100, 60_000)
+  const createAllowed = limiter(createsPerMinute, 60_000),
+    requestAllowed = limiter(requestsPerMinute, 60_000)
   const ws = new WebSocketTransport({
     server: http,
     maxPayload: 2048,
@@ -60,6 +64,7 @@ export async function makeServer({
     const origin = headers.get('origin')
     return { 'Access-Control-Allow-Origin': origin && allowed(origin) ? origin : 'null', Vary: 'Origin' }
   }
+  room.archive = archive
   server.define('park', room)
   await server.serverless()
   // Colyseus owns the protocol routes. Gate their input before reading the HTTP

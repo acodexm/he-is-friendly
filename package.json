@@ -13,6 +13,8 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
     "build": "pnpm -r --if-present run build",
+    "build:sites": "node scripts/build-site.mjs",
+    "test:load": "tsx scripts/load.ts",
     "start": "pnpm --filter @friendly/server start",
     "test:balance": "tsx scripts/balance.ts",
     "test:perf": "tsx scripts/performance.ts",

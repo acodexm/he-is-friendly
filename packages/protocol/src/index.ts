@@ -1,7 +1,8 @@
 import { z } from 'zod'
 
 // The wire representation is also the portable, serializable simulation snapshot.
-export const VERSION = 1 as const
+export const MAX_PLAYERS = 10
+export const VERSION = 3 as const
 export const SIDES = [0, 1] as const
 export const BREEDS = ['lab', 'chi', 'husky'] as const
 export const TRAITS = ['foodie', 'aggressive', 'timid', 'sleepy', 'homebody', 'thief'] as const
@@ -32,7 +33,7 @@ export const PERKS = [
   'race',
   'lastBite',
 ] as const
-export type Side = (typeof SIDES)[number]
+export type Side = number
 export type Breed = (typeof BREEDS)[number]
 export type Trait = (typeof TRAITS)[number]
 export type Recruit = (typeof RECRUITS)[number]
@@ -42,12 +43,16 @@ export type ParkEvent = (typeof EVENTS)[number]
 export type Skill = (typeof SKILLS)[number]
 export type Perk = (typeof PERKS)[number]
 
-const side = z.union([z.literal(0), z.literal(1)])
+const side = z
+  .int()
+  .min(0)
+  .max(MAX_PLAYERS - 1)
+const capacity = z.int().min(2).max(MAX_PLAYERS)
 const number = z.number()
 const int = z.int()
 const id = int.nonnegative()
-const point = z.strictObject({ x: number.min(-6).max(6), y: number.min(-14).max(14) })
-const tile = z.strictObject({ x: int.min(-6).max(6), y: int.min(-14).max(14) })
+const point = z.strictObject({ x: number.min(-16).max(16), y: number.min(-16).max(16) })
+const tile = point
 const breed = z.enum(BREEDS),
   trait = z.enum(TRAITS),
   defence = z.enum(DEFENCES)
@@ -61,14 +66,24 @@ export const nick = z
   .min(1)
   .max(20)
   .regex(/^[^\p{Cc}\p{Cf}]+$/u)
-export const joinSchema = z.strictObject({ v: z.literal(VERSION), name: nick })
+export const joinSchema = z.strictObject({
+  v: z.literal(VERSION),
+  name: nick,
+  capacity: capacity.optional(),
+  ticket: z.uuid().optional(),
+  reopen: roomCode.optional(),
+})
 export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('ready'), breed, trait }),
+  z.strictObject({ type: z.literal('start') }),
+  z.strictObject({ type: z.literal('restore') }),
+  z.strictObject({ type: z.literal('fresh') }),
   z.strictObject({ type: z.literal('move'), to: point }),
   z.strictObject({ type: z.literal('attack'), target: id }),
   z.strictObject({
     type: z.literal('interact'),
     target: z.union([id, z.literal('bowl'), z.literal('fountain')]),
+    fountainSide: side.optional(),
   }),
   z.strictObject({
     type: z.literal('skill'),
@@ -79,7 +94,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('build'), at: tile, kind: defence }),
   z.strictObject({ type: z.literal('upgrade'), id }),
   z.strictObject({ type: z.literal('sell'), id }),
-  z.strictObject({ type: z.literal('send'), kind: recruit }),
+  z.strictObject({ type: z.literal('send'), kind: recruit, target: side.optional() }),
   z.strictObject({ type: z.literal('perk'), perk }),
   z.strictObject({ type: z.literal('recall') }),
   z.strictObject({ type: z.literal('rematch') }),
@@ -99,7 +114,9 @@ export const ERRORS = {
   duplicate: 'To polecenie już wykonano.',
   round: 'To polecenie dotyczy poprzedniego meczu.',
   phase: 'Teraz nie możesz tego zrobić.',
-  wait: 'Poczekaj na drugiego gracza.',
+  wait: 'Potrzeba co najmniej dwóch gotowych graczy.',
+  host: 'Tylko gospodarz może rozpocząć mecz.',
+  eliminated: 'Twój właściciel skończył spacer.',
   closed: 'Brama otworzy się o 0:30.',
   enemyYard: 'Do ogrodu sąsiada mogą wejść tylko rekruci.',
   money: 'Masz za mało smaczków.',
@@ -136,7 +153,11 @@ const intent = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('move'), to: point }),
   z.strictObject({ type: z.literal('attack'), target: id }),
   z.strictObject({ type: z.literal('mark'), target: id }),
-  z.strictObject({ type: z.literal('drink'), target: z.enum(['bowl', 'fountain']) }),
+  z.strictObject({
+    type: z.literal('drink'),
+    target: z.enum(['bowl', 'fountain']),
+    fountainSide: side.optional(),
+  }),
   z.strictObject({ type: z.literal('recall') }),
 ])
 const statuses = {
@@ -174,6 +195,7 @@ const dog = z.strictObject({
   id,
   kind: recruit,
   defender: side,
+  sender: side.nullable(),
   neutral: z.boolean(),
   speed: number,
   yard: z.boolean(),
@@ -192,6 +214,7 @@ const tower = z.strictObject({
   pos: tile,
   up: z.boolean(),
   uses: id,
+  triggeredBy: id.optional(),
   spent: id,
   readyAt: int,
   off: int,
@@ -201,7 +224,7 @@ const place = z.strictObject({
   kind: z.enum(PLACES),
   pos: point,
   owner: side.nullable(),
-  xpAt: z.tuple([int, int]),
+  xpAt: z.array(int).max(MAX_PLAYERS),
 })
 const player = z.strictObject({
   name: nick,
@@ -209,6 +232,8 @@ const player = z.strictObject({
   bot: z.boolean(),
   ready: z.boolean(),
   rematch: z.boolean(),
+  left: z.boolean(),
+  outAt: int.nullable(),
   hero,
   patience: id,
   coins: id,
@@ -228,7 +253,7 @@ const player = z.strictObject({
   sprinklers: id,
 })
 const boss = z.strictObject({
-  id: z.literal(2),
+  id: z.literal(MAX_PLAYERS),
   pos: point,
   hp: number,
   maxHp: number,
@@ -236,8 +261,8 @@ const boss = z.strictObject({
   stun: int,
   slow: int,
   slowFactor: number,
-  damage: z.tuple([number, number]),
-  lastHit: z.tuple([int, int]),
+  damage: z.array(number).max(MAX_PLAYERS),
+  lastHit: z.array(int).max(MAX_PLAYERS),
   attackAt: int,
   target: side.nullable(),
 })
@@ -292,7 +317,9 @@ export const matchSchema = z.strictObject({
   round: id,
   tick: int,
   phase: z.enum(['select', 'countdown', 'prep', 'game', 'extra', 'result']),
-  players: z.tuple([player, player]),
+  capacity,
+  host: side,
+  players: z.array(player).min(1).max(MAX_PLAYERS),
   traits: z.array(trait).length(3),
   places: z.array(place),
   dogs: z.array(dog),
@@ -305,13 +332,25 @@ export const matchSchema = z.strictObject({
   boss: boss.nullable(),
   result: result.nullable(),
 })
-export const frameSchema = z.strictObject({
-  v: z.literal(VERSION),
-  side,
-  connected: z.tuple([z.boolean(), z.boolean()]),
-  departed: z.tuple([z.boolean(), z.boolean()]),
-  match: matchSchema,
-})
+export const frameSchema = z
+  .strictObject({
+    rev: id,
+    saved: z.strictObject({ tick: int, players: id, available: z.boolean() }).nullable(),
+    waiting: z.boolean(),
+    v: z.literal(VERSION),
+    side,
+    connected: z.array(z.boolean()).max(MAX_PLAYERS),
+    departed: z.array(z.boolean()).max(MAX_PLAYERS),
+    match: matchSchema,
+  })
+  .refine(
+    (f) =>
+      f.side < f.match.players.length &&
+      f.connected.length === f.match.players.length &&
+      f.departed.length === f.match.players.length &&
+      f.match.players.length <= f.match.capacity &&
+      f.match.players.every((p, i) => p.hero.id === i),
+  )
 export type Frame = z.infer<typeof frameSchema>
 export type Match = z.infer<typeof matchSchema>
 export type Hero = z.infer<typeof hero>
@@ -324,3 +363,46 @@ export type Effect = z.infer<typeof effect>
 export type Intent = z.infer<typeof intent>
 export type Fighter = Hero | Dog | Boss
 export type Outcome = z.infer<typeof result>
+
+export const deltaSchema = z.strictObject({
+  v: z.literal(VERSION),
+  rev: id,
+  tick: int,
+  round: id,
+  changes: z.array(z.strictObject({ tick: int, side, packet: packetSchema })).max(128),
+  connected: z.array(z.boolean()).max(MAX_PLAYERS),
+})
+export type Delta = z.infer<typeof deltaSchema>
+export type Change = Delta['changes'][number]
+
+// Same-origin serverless transport. A code is public, credentials travel only
+// in the encrypted request body. They are never part of Frame or Delta.
+const identity = z.strictObject({ code: roomCode, token: z.uuid() })
+export const siteRequest = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('create'), v: z.literal(VERSION), capacity, name: nick }),
+  z.strictObject({
+    type: z.literal('join'),
+    v: z.literal(VERSION),
+    code: roomCode,
+    name: nick,
+    token: z.uuid().optional(),
+  }),
+  identity.extend({ type: z.literal('exit'), v: z.literal(VERSION) }),
+  identity.extend({
+    type: z.literal('pulse'),
+    v: z.literal(VERSION),
+    rev: int.min(-1),
+    round: id,
+    tick: int,
+    packets: z.array(packetSchema).max(10),
+  }),
+])
+export const siteResponse = z.strictObject({
+  code: roomCode,
+  token: z.uuid().optional(),
+  frame: frameSchema.optional(),
+  delta: deltaSchema.optional(),
+  rejected: z.array(rejectionSchema),
+})
+export type SiteRequest = z.infer<typeof siteRequest>
+export type SiteResponse = z.infer<typeof siteResponse>
