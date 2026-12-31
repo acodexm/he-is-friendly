@@ -1,0 +1,126 @@
+import { test, expect, type Page } from '@playwright/test'
+import { allowTimeTravel, button, collectErrors, ensureLayout, skip, sprinkler, tap } from './helpers'
+
+const sizes = [
+  [360, 640],
+  [390, 844],
+  [844, 390],
+  [1366, 768],
+]
+async function start(page: Page) {
+  await allowTimeTravel(page)
+  await page.goto('/')
+  await page.getByLabel('Twój nick').fill('Pestka')
+  await page.evaluate(() => document.fonts.ready)
+}
+async function resize(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height })
+  await page.waitForTimeout(170)
+}
+test('Cztery rozmiary, obrót w meczu i dotykowe panele', async ({ page }) => {
+  const errors = collectErrors(page)
+  await start(page)
+  for (const [w, h] of sizes) {
+    await resize(page, w, h)
+    await ensureLayout(page)
+  }
+  await tap(page, 'Graj z botem')
+  for (const [w, h] of sizes) {
+    await resize(page, w, h)
+    await ensureLayout(page)
+  }
+  await tap(page, 'Gotowe')
+  await skip(page, 4)
+  for (const [w, h] of sizes) {
+    await resize(page, w, h)
+    await ensureLayout(page)
+    await tap(page, 'Budowa')
+    await ensureLayout(page)
+    await tap(page, 'Zamknij panel')
+    await tap(page, 'Atak')
+    await ensureLayout(page)
+    await tap(page, 'Zamknij panel')
+  }
+  expect(errors).toEqual([])
+})
+test('Mecz bez serwera od menu do rewanżu, zaznaczenie drzewa, sprzedaż, atak i powrót', async ({
+  page,
+}) => {
+  const errors = collectErrors(page)
+  await resize(page, 360, 640)
+  await start(page)
+  await page.route(/\/(matchmake|api\/rooms|rooms\/matchmake)\b/, (r) => r.abort('connectionrefused'))
+  await tap(page, 'Utwórz pokój')
+  await tap(page, 'Utwórz')
+  await expect(button(page, 'Ponów')).toBeVisible()
+  await tap(page, 'Wyjdź')
+  await tap(page, 'Graj z botem')
+  await tap(page, 'Gotowe')
+  await skip(page, 4.2)
+  await expect(page.getByText('Postaw zraszacz')).toBeVisible()
+  await sprinkler(page)
+  await expect(page.getByText('Oznacz drzewo')).toBeVisible()
+  await page.touchscreen.tap(146, 320)
+  await tap(page, 'Ulepsz 80')
+  await expect(page.getByTestId('coins')).toHaveText('40')
+  await page.touchscreen.tap(146, 320)
+  await tap(page, 'Sprzedaj +80')
+  await expect(page.getByTestId('coins')).toHaveText('120')
+  await tap(page, 'Menu meczu')
+  const before = await page.locator('.watch b').innerText()
+  await skip(page, 55)
+  expect(await page.locator('.watch b').innerText()).toBe(before)
+  await tap(page, 'Wróć do gry')
+  await skip(page, 30.2)
+  await page.touchscreen.tap(36, 139)
+  await skip(page, 6)
+  await expect(page.getByText('Wyślij szczeniaka')).toBeVisible()
+  await tap(page, 'Atak')
+  await page.locator('.recruits .item').first().tap()
+  await tap(page, 'Zamknij panel')
+  await expect(page.locator('.lesson')).toHaveCount(0)
+  await tap(page, 'Smaczki i następna wypłata')
+  await expect(page.locator('.bill')).toContainText('Rekrutacja2')
+  await tap(page, 'Zamknij')
+  await tap(page, 'Do budy')
+  await expect(page.getByText('Wracam…')).toBeVisible()
+  await skip(page, 3.8)
+  await expect(page.getByText('Wracam…')).toHaveCount(0)
+  await skip(page, 730)
+  await expect(page.locator('.results')).toBeVisible()
+  await expect(page.locator('.stat-row')).toHaveCount(3)
+  await tap(page, 'Rewanż')
+  await expect(button(page, 'Gotowe')).toBeEnabled()
+  await tap(page, 'Gotowe')
+  await skip(page, 4.1)
+  await expect(page.getByTestId('coins')).toHaveText('200')
+  expect(errors).toEqual([])
+})
+test('Sterowanie klawiaturą i anulowanie bez komendy pod panelem', async ({ page }) => {
+  const errors = collectErrors(page)
+  await start(page)
+  await tap(page, 'Graj z botem')
+  await tap(page, 'Gotowe')
+  await skip(page, 35)
+  await page.keyboard.press('b')
+  await expect(page.getByText('Wskaż pole budowy')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('a')
+  await expect(page.locator('.recruits')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('q')
+  await expect(page.locator('.aim-note')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('w')
+  await page.mouse.click(188, 402)
+  await expect(page.locator('.skill.w em')).toBeVisible()
+  await page.keyboard.press('r')
+  await expect(page.locator('.toast')).toContainText('poziomu 6')
+  await page.mouse.wheel(0, -150)
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Gra z botem jest wstrzymana.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.aim-note')).toHaveCount(0)
+  expect(errors).toEqual([])
+})

@@ -5,17 +5,20 @@ export const tap = (page: Page, name: string) => button(page, name).tap()
 export const allowTimeTravel = async (page: Page) => {
   // Change only the browser clock read by the offline timer. The shipping
   // game and server expose no admin events or test commands.
+  await page.clock.install()
   await page.addInitScript(() => {
-    const w = window as Window & { scenarioOffset?: number }
-    const now = performance.now.bind(performance)
-    performance.now = () => now() + (w.scenarioOffset ?? 0)
+    const random = crypto.getRandomValues.bind(crypto)
+    crypto.getRandomValues = ((data: ArrayBufferView<ArrayBuffer>) => {
+      if (data instanceof Uint32Array && data.length === 1) {
+        data[0] = 4
+        return data
+      }
+      return random(data)
+    }) as typeof crypto.getRandomValues
   })
 }
 export async function skip(page: Page, seconds: number) {
-  await page.evaluate((s) => {
-    const w = window as Window & { scenarioOffset?: number }
-    w.scenarioOffset = (w.scenarioOffset ?? 0) + s * 1000
-  }, seconds)
+  await page.clock.fastForward(Math.round(seconds * 1000))
   await page.waitForTimeout(230)
 }
 export function collectErrors(page: Page) {

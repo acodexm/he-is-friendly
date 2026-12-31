@@ -253,9 +253,10 @@ export function skillDrag(key: Skill, get: () => Controls) {
       origin = null
     },
     onPointerCancel() {
+      const current = get()
+      if (enabled && current.mode.type === 'aim') current.set(normal)
       origin = null
       enabled = false
-      get().cancel()
     },
     onClick() {
       if (!enabled) get().skill(key)

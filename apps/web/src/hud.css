@@ -827,7 +827,14 @@ button.person {
     white-space: nowrap;
   }
   .home:has(~ .last-room) .main-actions {
-    translate: 0 -42px;
+    translate: 0 calc(-1 * max(30px, calc(48px + env(safe-area-inset-bottom) - 2dvh)));
+    gap: clamp(7px, 1.3dvh, 15px);
+  }
+  .home:has(~ .last-room) .main-actions button {
+    height: 6.7dvh;
+  }
+  .home:has(~ .last-room) .main-actions button.go {
+    height: 7.8dvh;
   }
 }
 @media (max-height: 570px) and (min-aspect-ratio: 13/10) {

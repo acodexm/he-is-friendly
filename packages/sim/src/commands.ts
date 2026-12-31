@@ -21,6 +21,11 @@ export function command(m: Match, s: Side, cmd: Command): Reason | null {
   const p = m.players[s]
   if (!p || p.left) return 'away'
   if (cmd.type === 'restore' || cmd.type === 'fresh') return 'phase'
+  if (cmd.type === 'rename') {
+    if (m.phase !== 'select') return 'phase'
+    p.name = cmd.name
+    return null
+  }
   if (cmd.type === 'start') {
     if (m.phase !== 'select') return 'phase'
     if (s !== m.host) return 'host'

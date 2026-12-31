@@ -25,6 +25,14 @@ test('Zaproszenie, przekazanie roli, powrót ze stanu gry i nowy mecz pod tym sa
     expect(await page.locator('.traits b').allTextContents()).toEqual(
       await b.locator('.traits b').allTextContents(),
     )
+    await tap(b, 'Gracze')
+    await b.getByRole('dialog').getByLabel('Twój nick').fill('Piegus')
+    await tap(b, 'Zapisz')
+    await expect(b.locator('.person').last()).toContainText('Piegus (ty)')
+    await tap(b, 'Zamknij')
+    await tap(page, 'Gracze')
+    await expect(page.locator('.person').last()).toContainText('Piegus')
+    await tap(page, 'Zamknij')
     await b.getByText('Husky', { exact: true }).tap()
     await Promise.all([tap(page, 'Gotowe'), tap(b, 'Gotowe')])
     await page.getByRole('button', { name: /Rozpocznij/ }).tap()

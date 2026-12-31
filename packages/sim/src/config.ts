@@ -1,6 +1,6 @@
 import type { Breed, Defence, Perk, Recruit, Skill, Trait } from '@friendly/protocol'
 
-// Distances in tiles, durations in seconds. See docs/BALANS.md for the change log.
+// Distances in tiles, durations in seconds. See docs/balans.md for the change log.
 export const BALANCE = {
   version: '0.1.2',
   hz: 20,

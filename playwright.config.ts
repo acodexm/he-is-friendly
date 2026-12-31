@@ -37,7 +37,8 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { browserName: 'chromium', ...(process.env.GAME_CHROME ? { channel: 'chrome' } : {}) },
+      // The full bundled Chromium can use the native GPU in headless mode.
+      use: { browserName: 'chromium', channel: process.env.GAME_CHROME ? 'chrome' : 'chromium' },
     },
     { name: 'webkit', use: { browserName: 'webkit' } },
   ],

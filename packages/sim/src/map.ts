@@ -20,7 +20,8 @@ export const chair = (s: Side, n = 2) => at(s, 0, 13, n)
 export const bed = (s: Side, n = 2) => at(s, -2.8, 11.8, n)
 export const bowl = (s: Side, n = 2) => at(s, -2.05, 12.85, n)
 export const fountain = pos(-2.35, 0)
-export const spout = (s: Side, n = 2) => (n <= 2 ? fountain : at(s, 0.83, 4.35, n))
+export const spout = (s: Side, n = 2) =>
+  n <= 2 ? fountain : n >= 7 ? at(s, 0.56, 5.25, n) : at(s, 0.83, 4.35, n)
 export const statue = pos(0, 0)
 export const bossHome = pos(1.05, 0)
 export const inYard = (s: Side, p: Point, n = 2) => local(s, p, n).y >= 7 - 1e-8

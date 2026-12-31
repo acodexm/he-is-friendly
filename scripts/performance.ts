@@ -29,7 +29,7 @@ const hardware = {
 const engines = process.argv.slice(3)
 for (const name of engines.length ? engines : ['chromium', 'webkit']) {
   const browser = await (name === 'webkit' ? webkit : chromium).launch({
-    ...(name === 'chrome' ? { channel: 'chrome' } : {}),
+    ...(name === 'webkit' ? {} : { channel: name === 'chrome' ? 'chrome' : 'chromium' }),
   })
   try {
     const page: Page = await browser.newPage({

@@ -76,6 +76,7 @@ export const joinSchema = z.strictObject({
 export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('ready'), breed, trait }),
   z.strictObject({ type: z.literal('start') }),
+  z.strictObject({ type: z.literal('rename'), name: nick }),
   z.strictObject({ type: z.literal('restore') }),
   z.strictObject({ type: z.literal('fresh') }),
   z.strictObject({ type: z.literal('move'), to: point }),

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   Check,
@@ -20,6 +20,7 @@ import {
   MAX_PLAYERS,
   SKILLS,
   roomCode,
+  nick,
   type Frame,
   type Command,
   type Match,
@@ -295,9 +296,21 @@ export function SelectDog({
 }) {
   const { match: m, side } = frame
   const p = m.players[side]
+  const [name, rename] = useState(p.name)
   const [breed, pick] = useState<Breed>('lab')
   const [trait, choose] = useState(m.traits[0])
   const [modal, open] = useState<'invite' | 'stats' | 'people' | null>(null)
+  useEffect(() => {
+    if (!modal) return
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        open(null)
+      }
+    }
+    window.addEventListener('keydown', handleKey, true)
+    return () => window.removeEventListener('keydown', handleKey, true)
+  }, [modal])
   const count = m.players.length
   const allReady = count >= 2 && m.players.every((x, i) => x.ready && frame.connected[i])
   const host = side === m.host
@@ -420,6 +433,36 @@ export function SelectDog({
       )}
       {modal === 'people' && (
         <Panel title={'Gracze · ' + count + '/' + m.capacity} close={() => open(null)}>
+          <form
+            className="name-in-room"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const proposed = nick.safeParse(name)
+              if (proposed.success) send({ type: 'rename', name: proposed.data })
+            }}
+          >
+            <label>
+              Twój nick
+              <input
+                name="nick"
+                maxLength={20}
+                autoComplete="nickname"
+                value={name}
+                onChange={(e) => rename(e.currentTarget.value)}
+              />
+            </label>
+            <button
+              type="submit"
+              className="enamel gold"
+              disabled={!nick.safeParse(name).success || name.trim() === p.name}
+            >
+              Zapisz
+            </button>
+          </form>
+          <p className="host-tip">
+            <Host />
+            Gospodarz pokoju
+          </p>
           {m.players.map((j, i) => (
             <div key={i} className="person" style={{ borderLeftColor: colours[i] }}>
               <Team side={i} />

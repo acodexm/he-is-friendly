@@ -1,0 +1,84 @@
+{
+  "config": "0.1.2",
+  "seeds": 240,
+  "firstSeed": 1,
+  "games": 480,
+  "medianSeconds": 551.7,
+  "minSeconds": 243.7,
+  "maxSeconds": 720,
+  "draws": 5,
+  "overtime": 194,
+  "beforeEight": 115,
+  "timeLimit": 42,
+  "winsBySeat": [
+    229,
+    246
+  ],
+  "reversedSameWinner": 113,
+  "breeds": {
+    "lab": {
+      "played": 320,
+      "wins": 168,
+      "losses": 149,
+      "draws": 3
+    },
+    "chi": {
+      "played": 320,
+      "wins": 155,
+      "losses": 160,
+      "draws": 5
+    },
+    "husky": {
+      "played": 320,
+      "wins": 152,
+      "losses": 166,
+      "draws": 2
+    }
+  },
+  "maxDogSeconds": 27.55,
+  "gamesWithoutRaids": 0,
+  "maxStationarySeconds": 21.2,
+  "maxSecondsWithoutPlayerRaid": 322.75,
+  "sent": {
+    "puppy": 8940,
+    "york": 19326,
+    "lab": 5729,
+    "husky": 11948,
+    "bulldog": 11525
+  },
+  "skills": {
+    "q": 40866,
+    "w": 20937,
+    "r": 7109
+  },
+  "medians": {
+    "level": 15,
+    "marks": 61,
+    "raids": 10,
+    "towers": 3,
+    "maxIncomeAt": 182
+  },
+  "probes": {
+    "idle": {
+      "games": 12,
+      "policyWins": 0,
+      "draws": 0,
+      "timeLimit": 0,
+      "medianSeconds": 147
+    },
+    "puppies": {
+      "games": 12,
+      "policyWins": 0,
+      "draws": 0,
+      "timeLimit": 0,
+      "medianSeconds": 152.1
+    },
+    "fortress": {
+      "games": 12,
+      "policyWins": 0,
+      "draws": 0,
+      "timeLimit": 0,
+      "medianSeconds": 246.3
+    }
+  }
+}

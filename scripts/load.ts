@@ -9,6 +9,10 @@ import { MAX_PLAYERS, VERSION, type Frame, type Delta } from '@friendly/protocol
 import { advance, at, command, ticks } from '@friendly/sim'
 import { makeServer } from '../apps/server/src/server'
 import { ParkRoom } from '../apps/server/src/room'
+import { diskArchive } from '../apps/server/src/archive'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 class LoadRoom extends ParkRoom {
   override onJoin(client: Parameters<ParkRoom['onJoin']>[0], opts: unknown) {
@@ -128,7 +132,11 @@ async function clients(url: string, rooms: number, duration: number) {
   await Promise.all(conns.map((c) => c.room.leave()))
 }
 async function run(rooms: number, duration: number) {
+  if (!Number.isInteger(rooms) || rooms < 1 || !Number.isInteger(duration) || duration < 3)
+    throw Error('Podaj liczbę pokoi i czas w pełnych sekundach (minimum 3).')
+  const dir = mkdtempSync(join(tmpdir(), 'friendly-load-'))
   const { server, http } = await makeServer({
+    archive: diskArchive(join(dir, 'rooms.sqlite')),
     room: LoadRoom,
     requestsPerMinute: rooms * 20,
     createsPerMinute: rooms + 1,
@@ -188,6 +196,7 @@ async function run(rooms: number, duration: number) {
   } finally {
     for (const c of clients) if (c.exitCode === null) c.kill()
     await server.gracefullyShutdown(false)
+    rmSync(dir, { recursive: true, force: true })
   }
 }
 if (process.argv[2] === 'child') {

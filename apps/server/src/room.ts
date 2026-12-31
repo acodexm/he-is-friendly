@@ -138,6 +138,10 @@ export class ParkRoom extends Room {
         throw e
       }
     }
+    // A returning browser can enter with its private ticket before the old
+    // socket's reconnection reservation expires. Its late leave is then stale.
+    for (const [id, key] of this.identities)
+      if (key === hash && id !== client.sessionId) this.identities.delete(id)
     this.identities.set(client.sessionId, hash)
     this.publish()
   }
@@ -161,8 +165,8 @@ export class ParkRoom extends Room {
   }
   onLeave(client: Client) {
     const s = this.index(client)
-    if (s < 0) return
     this.identities.delete(client.sessionId)
+    if (s < 0) return
     leave(this.data, s, Date.now())
     this.publish()
     this.store.save(this.roomId, this.data)

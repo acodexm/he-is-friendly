@@ -193,9 +193,18 @@ function SkillButtons({ f, ui }: { f: Frame; ui: Controls }) {
               'enamel skill ' +
               k +
               (selected ? ' aimed' : '') +
-              (locked || cd || h.energy < cost || h.hp <= 0 ? ' cool' : '')
+              (locked ||
+              cd ||
+              h.energy < cost ||
+              h.hp <= 0 ||
+              h.stun > m.tick ||
+              h.invulnerable > m.tick ||
+              m.phase === 'prep'
+                ? ' cool'
+                : '')
             }
             aria-label={k.toUpperCase() + ' · ' + info.name}
+            aria-pressed={info.aim === 'self' ? undefined : selected}
             title={info.name + ' — ' + info.hint}
             {...gestures[i]}
           >

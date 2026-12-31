@@ -46,7 +46,7 @@ export function newHero(id: Side, breed: Breed, trait: Trait, n = 2): Hero {
     readyAt: { q: 0, w: 0, r: 0 },
     hit: -100,
     attacked: -100,
-    facing: Math.PI + angle(id, n),
+    facing: 0.39 + angle(id, n),
   }
 }
 export function newPlayer(

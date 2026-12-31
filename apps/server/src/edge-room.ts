@@ -150,7 +150,11 @@ function remove(r: StoredRoom, index: number) {
 }
 export function leave(r: StoredRoom, index: number, now: number, voluntary = true) {
   const s = r.seats[index]
-  if (!s || !s.connected) return
+  if (!s) return
+  if (!s.connected) {
+    if (voluntary) s.released = true
+    return
+  }
   s.connected = false
   if (voluntary) {
     s.seen = now

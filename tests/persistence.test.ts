@@ -263,3 +263,25 @@ test('Sites · walidacja żądania, źródła i limitu tworzenia pokojów', asyn
   for (let i = 0; i < 12; i++) assert.equal((await post(op)).status, 200)
   assert.equal((await post(op)).status, 429)
 })
+test('Wyjście wykryte po zaniku sygnału nie pozwala starej karcie wznowić gry w tle', () => {
+  const r = room()
+  ready(r)
+  const now = start + 8000
+  expire(r, now)
+  assert.ok(r.asleep)
+  const token = crypto.randomUUID()
+  applyRequest(r, { v, code, token, type: 'exit' }, 'Saba', now + 1)
+  assert.throws(
+    () =>
+      applyRequest(
+        r,
+        { v, code, token, type: 'pulse', rev: -1, round: 0, tick: 0, packets: [] },
+        'Saba',
+        now + 2,
+      ),
+    /expired/,
+  )
+  assert.equal(r.asleep, true)
+  enter(r, 'Saba', 'Saba', now + 5)
+  assert.ok(view(r, 0).saved?.available)
+})

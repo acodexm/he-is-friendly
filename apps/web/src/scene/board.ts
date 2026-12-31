@@ -9,6 +9,7 @@ import { terrain } from './terrain'
 import { Crowd } from './crowd'
 import { MapCamera } from './camera'
 import { paint } from './paint'
+import { Tricks } from './tricks'
 
 export type Highlight = {
   building?: boolean
@@ -28,6 +29,7 @@ export class Board {
   readonly set: ReturnType<typeof terrain>
   readonly heroes: ReturnType<typeof dogRig>[]
   readonly crowd = new Crowd(this.kit, this.scene)
+  private tricks = new Tricks(this.kit, this.scene)
   private towers = new Map<number, T.Mesh>()
   private special = new Map<string, T.Mesh>()
   private tracks = new Map<number, Track>()
@@ -233,6 +235,14 @@ export class Board {
       owner.rotation.z = still ? 0 : Math.sin(t * 7) * (0.015 + Math.max(0, 1 - p.patience / 75) * 0.074)
       owner.position.y =
         0.095 + (still ? 0 : Math.abs(Math.sin(t * 4.52)) * (p.patience < 25 ? 0.11 : 0.006))
+      if (!still) {
+        const raid = m.effects.findLast((e) => e.kind === 'raid' && e.side === s)
+        if (raid) {
+          const k = clamp((m.tick - raid.tick) / B.hz / 0.56, 0, 1)
+          owner.position.y += Math.sin(pi * k) * 0.24
+          owner.rotation.z += Math.sin(pi * 2 * k) * 0.18
+        }
+      }
       this.set.flames[s].scale.y = still ? 1 : 1 + Math.sin(11 * t + s) * 0.31
     }
     this.crowd.start()
@@ -260,6 +270,7 @@ export class Board {
       this.shadow({ x, y: z }, 0.91)
     }
     this.crowd.finish()
+    this.tricks.draw(m, side, ms, still, renderer.getPixelRatio() < 0.95)
     for (const t of m.towers) {
       this.shadow(t.pos, 1.245, 0.099)
       const obj = this.towers.get(t.id)!

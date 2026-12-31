@@ -102,3 +102,35 @@ test('Dwie sesje, odliczanie, ruch i powrót po zerwanym połączeniu', async (t
   assert.deepEqual(won.match.result, { reason: 'forfeit', winner: 0 })
   await host.leave()
 })
+test('Spóźnione zamknięcie starego gniazda nie usuwa ponownie podłączonego psa', async (t) => {
+  const { http, server } = await makeServer()
+  http.listen(0, '127.0.0.1')
+  await once(http, 'listening')
+  const address = http.address()
+  assert.ok(address && typeof address !== 'string')
+  const url = 'http://127.0.0.1:' + address.port
+  t.after(async () => {
+    await server.gracefullyShutdown(false)
+  })
+  const a = new Client(url),
+    b = new Client(url)
+  const host = await a.create('park', { v: VERSION, name: 'Figa', capacity: 10 })
+  const waitHost = track(host)
+  const settings = { v: VERSION, name: 'Czarek', ticket: crypto.randomUUID() }
+  const original = await b.joinById(host.roomId, settings)
+  await track(original)((f) => f.connected[1])
+  original.reconnection.enabled = false
+  await original.leave(false)
+  await waitHost((f) => !f.connected[1])
+  const returned = await new Client(url).joinById(host.roomId, settings)
+  const waitBack = track(returned)
+  await waitBack((f) => f.connected[1])
+  const service = matchMaker.getLocalRoomById(host.roomId) as ParkRoom
+  // Colyseus may deliver this after the full 30-second reservation.
+  service.onLeave({ sessionId: original.sessionId } as Parameters<ParkRoom['onLeave']>[0])
+  returned.send('command', packet(1, { type: 'rename', name: 'Aktualny' }))
+  const state = await waitHost((f) => f.match.players[1]?.name === 'Aktualny')
+  assert.deepEqual(state.connected, [true, true])
+  await returned.leave()
+  await host.leave()
+})

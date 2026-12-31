@@ -383,17 +383,17 @@ export function paint(c: C, board: Board, ms: number, still: boolean) {
       c.lineTo(z.x, z.y)
       c.stroke()
       text(c, '✦', z.x, z.y, 19, '#fff879')
-    } else if (f.kind === 'ball' || f.kind === 'slipper') {
-      const t = Math.min(1, k * 2.7)
-      text(
-        c,
-        f.kind === 'ball' ? '●' : '▰',
-        a.x + (z.x - a.x) * t,
-        a.y + (z.y - a.y) * t - (still ? 0 : Math.sin(t * Math.PI) * 29),
-        21,
-        '#ffe439',
-      )
+    } else if (f.kind === 'freeze' || f.kind === 'shield') {
+      radiusRing(f.from, 0.92, '#edffff', '#96eaff52', 3)
+      text(c, f.kind === 'freeze' ? 'Nie idę!' : 'Osłona', a.x, a.y - 36, 15, '#e1ffff')
+    } else if (f.kind === 'disable') {
+      text(c, 'Cisza!', z.x, z.y - 30, 15, '#ffe45f')
+    } else if (f.kind === 'poop') {
+      text(c, 'Fuj!', z.x, z.y - 25, 14)
+    } else if (f.kind === 'return' || f.kind === 'revive' || f.kind === 'drink') {
+      radiusRing(f.to, 0.88, '#efffff', '#e8fafa41')
     }
+    if (f.kind === 'howl') text(c, 'Ałuuu!', a.x, a.y - 39, 17, '#e5faff')
     c.globalAlpha = 1
   }
   if (m.park?.kind === 'rain' && !still) {

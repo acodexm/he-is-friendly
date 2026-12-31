@@ -52,7 +52,7 @@ const names = [
 ]
 const suggest = () => names[crypto.getRandomValues(new Uint8Array(1))[0] % names.length]
 const initialCode = new URLSearchParams(location.search).get('pokoj')?.trim().toUpperCase() ?? ''
-const initialName = settings.get('nick') || suggest()
+const initialName = nick.safeParse(settings.get('nick')).data ?? suggest()
 const normal = { type: 'normal' } as const
 function App() {
   const [name, rename] = useState(initialName)
@@ -121,6 +121,7 @@ function App() {
     const playerName = user.success ? user.data : suggest()
     settings.set('nick', playerName)
     rename(playerName)
+    let previousName = playerName
     const valid = () => gen === generation.current
     clearUI()
     setFrame(null)
@@ -133,6 +134,12 @@ function App() {
       frame(f) {
         if (!valid()) return
         const m = f.match
+        const ownName = m.players[f.side].name
+        if (ownName !== previousName && m.phase === 'select' && !f.saved) {
+          previousName = ownName
+          settings.set('nick', ownName)
+          rename(ownName)
+        }
         const sceneKey = [
           m.seed,
           m.round,
@@ -176,9 +183,10 @@ function App() {
       sound('woof')
       return
     }
-    previous.current = req
+    const request = req.type === 'resume' ? req : { ...req, name: playerName }
+    previous.current = request
     setLoading(true)
-    void connect(req, callbacks)
+    void connect(request, callbacks)
       .then((s) => {
         if (!valid()) {
           s.close()
@@ -193,6 +201,10 @@ function App() {
       })
       .catch((e: unknown) => {
         if (!valid()) return
+        if (req.type === 'resume' && e instanceof Error && e.message === 'expired') {
+          begin({ type: 'join', code: req.code, name: playerName })
+          return
+        }
         setLoading(false)
         setError(problem(e instanceof Error ? e.message : 'offline'))
       })
@@ -204,7 +216,7 @@ function App() {
     }
     const token = recovery(id)
     if (token) begin({ type: 'resume', code: id, token })
-    else begin({ type: 'join', name: nick.safeParse(name).data || initialName, code: id })
+    else begin({ type: 'join', name, code: id })
   }
   const toggleSound = () => {
     const value = !muted
@@ -358,9 +370,7 @@ function App() {
           }
           close={() => dialog(null)}
           confirm={(c, capacity) =>
-            open === 'host'
-              ? begin({ type: 'create', name: nick.safeParse(name).data || initialName, capacity })
-              : visit(c)
+            open === 'host' ? begin({ type: 'create', name, capacity }) : visit(c)
           }
         />
       ) : null}

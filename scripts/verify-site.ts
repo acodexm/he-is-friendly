@@ -13,6 +13,8 @@ const address = process.argv[2]
 if (!address?.startsWith('https://')) throw Error('Podaj adres HTTPS własnego wdrożenia Sites.')
 const origin = new URL(address).origin
 const timings: number[] = []
+const minInterval = 100
+const rates: number[] = []
 const commandTimes: number[] = []
 let transfers = 0,
   deltas = 0
@@ -73,7 +75,17 @@ try {
   await assert.rejects(request({ v, type: 'join', code, name: 'Poza limitem' }), /409 full/)
   await everyone((a) => update(a, { type: 'ready', breed: 'lab', trait: a.frame.match.traits[0] }))
   await everyone((a) => update(a))
-  assert.ok(visitors.every((a) => a.frame.match.phase === 'countdown'))
+  const phases = visitors.map(({ frame: f }) => [
+    f.side,
+    f.match.phase,
+    f.match.players.filter((p) => p.ready).length,
+    f.connected.filter(Boolean).length,
+    f.match.tick,
+  ])
+  assert.ok(
+    visitors.every((a) => a.frame.match.phase === 'countdown'),
+    JSON.stringify(phases),
+  )
   const start = performance.now()
   while (visitors.some((a) => a.frame.match.tick < 0)) {
     await delay(350)
@@ -91,12 +103,16 @@ try {
   const skew = Math.max(...stamped) - Math.min(...stamped)
   await everyone(async (a, i) => {
     await delay(i * 30)
+    const was = performance.now()
+    let responses = 0
     while (a.frame.match.tick < ticks(31)) {
       const t = performance.now()
       await update(a)
       assert.ok(a.frame.connected.every(Boolean))
-      await delay(Math.max(0, 350 - (performance.now() - t)))
+      responses++
+      await delay(Math.max(0, minInterval - (performance.now() - t)))
     }
+    rates.push((1000 * responses) / (performance.now() - was))
   })
   await everyone((a, i) => update(a, { type: 'send', kind: 'puppy', target: (i + 1) % 10 }))
   await everyone((a) => update(a, undefined, true))
@@ -111,6 +127,9 @@ try {
       realtimeSeconds: Math.round((performance.now() - start) / 1000),
       full: transfers,
       deltas,
+      requestedIntervalMs: minInterval,
+      meanHz: Number((rates.reduce((sum, hz) => sum + hz, 0) / rates.length).toFixed(2)),
+      slowestHz: Number(Math.min(...rates).toFixed(2)),
       p50Ms: percentile(timings, 0.5),
       p95Ms: percentile(timings, 0.95),
       concurrentCommandP95Ms: percentile(commandTimes, 0.95),
